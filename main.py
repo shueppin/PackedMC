@@ -1,18 +1,16 @@
 import sys
 import logging
 import subprocess
+import os
 from pathlib import Path
 import traceback
 from datetime import datetime
 import ctypes
-
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication
+import time
 
 # This is a fix to allow this project to use relative imports when run via a portable python instance
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from interface import MainWindow
 from utils.file_paths import UPDATER_FILE_PATH, ICONS_FILE_PATH
 
 
@@ -28,6 +26,13 @@ logging.basicConfig(format="%(levelname)s %(name)s: %(message)s", level=logging.
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 CRASH_FILE_PATH = PROJECT_ROOT / "crash.log"
+REQUIREMENTS_FILE_PATH = PROJECT_ROOT / "requirements.txt"
+REQUIREMENTS_UPDATER_PATH = PROJECT_ROOT / "update_requirements.cmd"
+
+
+'''
+Configure error handling
+'''
 
 
 # Error Handling, so pyqt does not silently fail in the background
@@ -56,6 +61,11 @@ def excepthook(exc_type, exc_value, exc_tb):
 sys.excepthook = excepthook
 
 
+'''
+Run the updater in the background
+'''
+
+
 # Launch updater in background
 def launch_background(script_path, args=None):
     script_path = Path(script_path)
@@ -70,6 +80,84 @@ def launch_background(script_path, args=None):
 
 
 launch_background(UPDATER_FILE_PATH)
+
+
+'''
+Check the requirements.txt file for missing dependencies
+'''
+
+
+def run_requirements_updater(updated_libraries: str):
+    # Wait shortly to let the updater finish, so that the requirements.txt file is up to date
+    logging.warning("Updating requirements in the background. Please wait...")
+    time.sleep(3)
+    arguments = subprocess.list2cmdline(
+        [sys.executable, str(REQUIREMENTS_FILE_PATH), updated_libraries]
+    )
+    os.startfile(
+        str(REQUIREMENTS_UPDATER_PATH),
+        arguments=arguments,
+        cwd=str(PROJECT_ROOT),
+        show_cmd=1,
+    )
+
+
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    # noinspection unused-imports
+    from packaging.requirements import Requirement
+except ImportError as e:
+    # We can ignore that Requirement is now undefined, because we will exit the program anyway
+    run_requirements_updater("packaging (and potentially more libraries)")
+    exit(1)
+
+
+def check_requirements():
+    problems = []
+
+    with open(REQUIREMENTS_FILE_PATH, encoding="utf-8") as f:
+        for line_no, line in enumerate(f, 1):
+            line = line.strip()
+
+            # Simple requirements.txt format; ignores blank lines and comments.
+            if not line or line.startswith("#") or line.startswith("-"):
+                continue
+
+            req = Requirement(line)
+
+            if req.marker and not req.marker.evaluate():
+                continue
+
+            try:
+                installed = version(req.name)
+            except PackageNotFoundError:
+                problems.append(req.name)
+                continue
+
+            if req.specifier and installed not in req.specifier:
+                problems.append(f"{req.name} ({req.specifier})")
+
+    return problems
+
+
+requirement_problems = check_requirements()
+if requirement_problems:
+    run_requirements_updater(", ".join(requirement_problems))
+    exit(1)
+elif Requirement is not None:
+    print("All applicable requirements are satisfied.")
+
+
+'''
+Initialize the application
+'''
+
+# Only import the MainWindow after the excepthook is set and the updater is launched, so that it can catch and fix any errors in the MainWindow
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication
+
+from interface import MainWindow
 
 
 app = QApplication(sys.argv)

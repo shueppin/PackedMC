@@ -108,5 +108,3 @@ if __name__ == "__main__":
         download_updater()
     except Exception as e:
         logger.error(f"Could not restore {UPDATER_FILE}: {e}")
-
-    # TODO: Update / Download the requirements
