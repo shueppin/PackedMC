@@ -2,8 +2,10 @@ import logging
 import psutil
 import os
 import re
+import threading
 
 import requests.exceptions
+from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from .popups import AdvancedOptionsHandler
@@ -28,6 +30,40 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+class _DirectLaunchTask(QObject):
+    finished = pyqtSignal(object)
+
+    def __init__(self, parent, on_finished):
+        super().__init__(parent)
+        self._on_finished = on_finished
+        self.finished.connect(self._finish)
+
+    def start(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        threading.Thread(
+            target=self._launch,
+            args=(instance_name, actual_instance_data),
+            name=f'launch-{instance_name}',
+            daemon=True,
+        ).start()
+
+    def _launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        try:
+            account = get_account()
+            launch_instance(instance_name, actual_instance_data, account)
+            error = None
+        except Exception as e:
+            if not isinstance(e, (AccountNotOwnMinecraft, AuthError)):
+                logger.error('Could not launch the game', exc_info=e)
+            error = e
+
+        self.finished.emit(error)
+
+    def _finish(self, error: Exception | None):
+        self._on_finished(error)
+        self.deleteLater()
+
+
 # Placeholder for a future setting: True = launch the game directly through PackedMC, False = use the official Minecraft Launcher
 PACKEDMC_DIRECT_LAUNCH = True
 
@@ -45,6 +81,7 @@ class InstancePageClass:
         # Create intern variables
         self.selected_instance_name = ''
         self.mod_update_task: ModUpdateTask | None = None  # The running mod download after pressing play (the reference keeps it alive)
+        self.direct_launch_task: _DirectLaunchTask | None = None
 
         # Create the advanced options popup
         self.advanced_options_popup_handler = AdvancedOptionsHandler(parent)
@@ -65,6 +102,9 @@ class InstancePageClass:
         # The mods are downloaded in the background after pressing play, and the window stays usable meanwhile
         if self.mod_update_task is not None:
             QMessageBox.information(self.parent, 'Download in progress', 'PackedMC is still downloading the mods of an instance. \nPlease wait until the download is finished.')
+            return
+        if self.direct_launch_task is not None:
+            QMessageBox.information(self.parent, 'Launch in progress', 'PackedMC is still preparing the game. \nPlease wait until the launch is finished.')
             return
 
         instance_name = _cleanup_name(instance_name)  # This is to remove ★ from the favourites
@@ -101,9 +141,7 @@ class InstancePageClass:
 
         # Start the game, either directly or through the official launcher
         if PACKEDMC_DIRECT_LAUNCH:
-            if not self._launch_direct(instance_name, actual_instance_data, minecraft_directory):
-                logger.error("Did not launch directly!")
-                return
+            self._launch_direct(instance_name, actual_instance_data, minecraft_directory)
         else:
             self._launch_official(instance_name, actual_instance_data, minecraft_directory)
 
@@ -124,26 +162,22 @@ class InstancePageClass:
 
         self._update_mods(instance_name, actual_instance_data, minecraft_directory)
 
-    def _launch_direct(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str) -> bool:
-        """Returns whether the game was started."""
+    def _launch_direct(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
         # The mods have to be in place before the game starts
         self._update_mods(instance_name, actual_instance_data, minecraft_directory, check_for_closing_afterwards=False)
 
-        try:
-            account = get_account()  # Blocks while the user logs in. Should be moved to a worker thread
-            launch_instance(instance_name, actual_instance_data, account)
-        except AccountNotOwnMinecraft:
-            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
-            return False
-        except AuthError as e:
-            QMessageBox.warning(self.parent, 'Could not play', str(e))
-            return False
-        except Exception as e:
-            logger.error('Could not launch the game', exc_info=e)
-            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {e}')
-            return False
+        self.direct_launch_task = _DirectLaunchTask(self.parent, self._direct_launch_finished)
+        self.direct_launch_task.start(instance_name, actual_instance_data)
 
-        return True
+    def _direct_launch_finished(self, error: Exception | None):
+        self.direct_launch_task = None
+
+        if isinstance(error, AccountNotOwnMinecraft):
+            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
+        elif isinstance(error, AuthError):
+            QMessageBox.warning(self.parent, 'Could not play', str(error))
+        elif error is not None:
+            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {error}')
 
     def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, check_for_closing_afterwards=True):
         if actual_instance_data.type in ('Release', 'Snapshot'):

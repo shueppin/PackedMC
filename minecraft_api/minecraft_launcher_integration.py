@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 from utils.file_paths import PACKEDMC_MINECRAFT_DATA_DIRECTORY, VERSIONS_DIRECTORY, MINECRAFT_LAUNCHER_PROFILES_PATH, ICONS_FILE_PATH, PACKEDMC_OPTIONS_FILES_DIRECTORY, MINECRAFT_DIRECTORY
-from minecraft_api.minecraft import ALL_RELEASE_VERSIONS
+from minecraft_api.minecraft import LATEST_RELEASE
 from minecraft_api.fabric import install_fabric_version, find_installed_fabric_version
 
 # Import the MainWindow for Type Checking
@@ -126,7 +126,7 @@ def write_instance_data_to_profiles_file(instance_name: str, actual_instance_dat
     version_id = actual_instance_data.version
 
     if version_id == "latest":
-        version_id = ALL_RELEASE_VERSIONS[0]
+        version_id = LATEST_RELEASE
 
     # Replace the version id for special types like fabric or forge
     if actual_instance_data.type == "Fabric":
