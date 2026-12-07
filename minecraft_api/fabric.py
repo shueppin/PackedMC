@@ -3,6 +3,7 @@ import requests
 from pathlib import Path
 
 from .minecraft import LATEST_RELEASE
+from utils.file_paths import VERSIONS_DIRECTORY
 
 
 FABRIC_VERSIONS_URL = 'https://meta.fabricmc.net/v2/versions/loader'
@@ -15,7 +16,7 @@ class VersionException(Exception):
         super().__init__(message)
 
 
-def get_newest_fabric_version() -> str:  # Get the newest stable fabric version
+def get_newest_available_fabric_version() -> str:  # Get the newest stable fabric version
     response = requests.get(FABRIC_VERSIONS_URL)
     for version_json in response.json():
         if version_json['stable']:
@@ -24,7 +25,7 @@ def get_newest_fabric_version() -> str:  # Get the newest stable fabric version
     raise VersionException('No newest fabric version found')
 
 
-def get_json_file(minecraft_version: str, fabric_version: str):
+def download_json_file(minecraft_version: str, fabric_version: str):
     json_file_url = JSON_FILE_URL.format(minecraft_version=minecraft_version, fabric_version=fabric_version)
     json_response = requests.get(json_file_url)
 
@@ -39,7 +40,7 @@ def get_json_file(minecraft_version: str, fabric_version: str):
     return json_file_content
 
 
-def get_jar_file(fabric_version: str):
+def download_jar_file(fabric_version: str):
     jar_file_url = JAR_FILE_URL.format(fabric_version=fabric_version)
     jar_response = requests.get(jar_file_url)
 
@@ -54,29 +55,29 @@ def get_jar_file(fabric_version: str):
     return jar_file_content
 
 
-def install_version(versions_directory: Path, minecraft_version='', fabric_version='') -> str:
+def install_fabric_version(versions_directory: Path, minecraft_version='', fabric_version='') -> str:
     """ Install the fabric in the version directory and return the full name of the installed version. """
     if not minecraft_version:
         minecraft_version = LATEST_RELEASE
 
     if not fabric_version:
-        fabric_version = get_newest_fabric_version()
+        fabric_version = get_newest_available_fabric_version()
 
     # Get the content
-    jar_file_content = get_jar_file(fabric_version)
-    json_file_content = get_json_file(minecraft_version, fabric_version)
+    jar_file_content = download_jar_file(fabric_version)
+    json_file_content = download_json_file(minecraft_version, fabric_version)
 
     # Save the content
-    full_instance_name = f'fabric-loader-{fabric_version}-{minecraft_version}'
-    directory_path = versions_directory / full_instance_name
+    full_version_id = f'fabric-loader-{fabric_version}-{minecraft_version}'
+    directory_path = versions_directory / full_version_id
 
     try:
         os.mkdir(directory_path)
     except FileExistsError:
         pass
 
-    jar_file_path = directory_path / (full_instance_name + '.jar')
-    json_file_path = directory_path / (full_instance_name + '.json')
+    jar_file_path = directory_path / (full_version_id + '.jar')
+    json_file_path = directory_path / (full_version_id + '.json')
 
     try:
         with open(jar_file_path, 'wb') as file:
@@ -90,4 +91,24 @@ def install_version(versions_directory: Path, minecraft_version='', fabric_versi
     except FileExistsError:
         pass
 
-    return full_instance_name
+    return full_version_id
+
+
+def _return_fabric_version_keys(name):
+    # This returns the fabric version keys, so they can be sorted, and are not compared as strings.
+    parts = name.split('-')  # ['fabric', 'loader', '0.16.10', '1.21.4']
+    return tuple(int(p) for p in parts[2].split('.') if p.isdigit())
+
+
+def find_installed_fabric_version(minecraft_version: str) -> str | None:
+    """ Returns the newest installed fabric version for the given minecraft version, or None if not found. """
+    fabric_names = []
+
+    for name in os.listdir(VERSIONS_DIRECTORY):
+        if name.startswith("fabric-loader") and name.split("-")[-1] == minecraft_version:
+            fabric_names.append(name)
+
+    if fabric_names:
+        return max(fabric_names, key=_return_fabric_version_keys)
+
+    return None

@@ -11,7 +11,7 @@ from pyqt_utils.scrollarea_buttons import create_buttons_in_scroll_area, ScrollA
 
 from utils.data_file_helper import Data, AdvancedArgumentsData
 from utils.file_paths import MINECRAFT_LAUNCHER_PROFILES_PATH, MINECRAFT_DIRECTORY, UI_FILES_DIRECTORY, VERSIONS_DIRECTORY
-from minecraft_api.fabric import install_version, VersionException
+from minecraft_api.fabric import install_fabric_version, VersionException
 from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS
 
 # Import the MainWindow for Type Checking
@@ -250,7 +250,7 @@ class AdvancedOptionsHandler:
             minecraft_version_id = ALL_RELEASE_VERSIONS[0]
 
         try:
-            full_version_id = install_version(VERSIONS_DIRECTORY, minecraft_version=minecraft_version_id)
+            full_version_id = install_fabric_version(VERSIONS_DIRECTORY, minecraft_version=minecraft_version_id)
         except VersionException:
             logger.warning(f'Found no Fabric version for Minecraft {minecraft_version_id}.')
             QMessageBox.warning(self.parent, 'Could not update Fabric', f'Found no Fabric version for Minecraft {minecraft_version_id}.')

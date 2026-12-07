@@ -7,7 +7,7 @@ import subprocess
 
 from utils.file_paths import PACKEDMC_MINECRAFT_DATA_DIRECTORY, VERSIONS_DIRECTORY, MINECRAFT_LAUNCHER_PROFILES_PATH, ICONS_FILE_PATH, PACKEDMC_OPTIONS_FILES_DIRECTORY, MINECRAFT_DIRECTORY
 from minecraft_api.minecraft import ALL_RELEASE_VERSIONS
-from minecraft_api.fabric import install_version
+from minecraft_api.fabric import install_fabric_version, find_installed_fabric_version
 
 # Import the MainWindow for Type Checking
 from typing import TYPE_CHECKING
@@ -107,12 +107,6 @@ def load_options_file_from_packedmc(instance_name: str, actual_instance_data: Si
             logger.info("No default instance options file found.")
 
 
-def _return_fabric_version_keys(name):
-    # This returns the fabric version keys, so they can be sorted, and are not compared as strings.
-    parts = name.split('-')  # ['fabric', 'loader', '0.16.10', '1.21.4']
-    return tuple(int(p) for p in parts[2].split('.') if p.isdigit())
-
-
 def write_instance_data_to_profiles_file(instance_name: str, actual_instance_data: SingleInstanceData):
     # Modify the launcher profiles file
     if not os.path.exists(MINECRAFT_LAUNCHER_PROFILES_PATH):
@@ -136,12 +130,13 @@ def write_instance_data_to_profiles_file(instance_name: str, actual_instance_dat
 
     # Replace the version id for special types like fabric or forge
     if actual_instance_data.type == "Fabric":
-        # Get all the fabric version names for the selected Minecraft version
-        fabric_names = [version_name for version_name in os.listdir(VERSIONS_DIRECTORY) if version_name.startswith('fabric-loader') and version_name.split('-')[-1] == version_id]
-        if fabric_names:
-            version_id = max(fabric_names, key=_return_fabric_version_keys)
+        # Find the installed fabric version for this minecraft version, or install it.
+        fabric_version_id = find_installed_fabric_version(version_id)
+
+        if fabric_version_id:
+            version_id = fabric_version_id
         else:  # No fabric version was found for this Minecraft version. Then it is installed.
-            version_id = install_version(VERSIONS_DIRECTORY, minecraft_version=version_id)
+            version_id = install_fabric_version(VERSIONS_DIRECTORY, minecraft_version=version_id)
             logger.info(f'Installed fabric "{version_id}"')
 
     # Set the java args

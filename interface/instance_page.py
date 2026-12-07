@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Placeholder for a future setting: True = launch the game directly through PackedMC, False = use the official Minecraft Launcher
-PACKEDMC_DIRECT_LAUNCH = False
+PACKEDMC_DIRECT_LAUNCH = True
 
 
 def _cleanup_name(instance_name: str) -> str:
@@ -87,6 +87,7 @@ class InstancePageClass:
         # Save the actual options file from the minecraft directory
         last_played_instance = self.data.last_played_instance
         if PACKEDMC_DIRECT_LAUNCH:
+            # TODO: Save what launch option was last used in the configuration file, and differentiate based on that.
             save_options_file_direct(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
         else:
             save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
@@ -126,7 +127,7 @@ class InstancePageClass:
     def _launch_direct(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str) -> bool:
         """Returns whether the game was started."""
         # The mods have to be in place before the game starts
-        self._update_mods(instance_name, actual_instance_data, minecraft_directory)
+        self._update_mods(instance_name, actual_instance_data, minecraft_directory, check_for_closing_afterwards=False)
 
         try:
             account = get_account()  # Blocks while the user logs in. Should be moved to a worker thread
@@ -144,21 +145,21 @@ class InstancePageClass:
 
         return True
 
-    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
-        if actual_instance_data.type != 'Release' and actual_instance_data.type != 'Snapshot':
-            # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
-            # The values are stored now, because the instance can be edited while the mods are downloading.
-            instance_type, instance_version = actual_instance_data.type, actual_instance_data.version
-            self.mod_update_task = ModUpdateTask(
-                self.parent, instance_name, actual_instance_data.mods, instance_version, instance_type,
-                on_finished=lambda result: self._finish_playing(instance_name, instance_type, instance_version, minecraft_directory, result)
-            )
-            self.mod_update_task.start()
+    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, check_for_closing_afterwards=True):
+        if actual_instance_data.type in ('Release', 'Snapshot'):
+            self._close_packedmc_if_selected()
             return
 
-        self._close_packedmc_if_selected()
+        # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
+        # The values are stored now, because the instance can be edited while the mods are downloading.
+        instance_type, instance_version = actual_instance_data.type, actual_instance_data.version
+        self.mod_update_task = ModUpdateTask(
+            self.parent, instance_name, actual_instance_data.mods, instance_version, instance_type,
+            on_finished=lambda result: self._finish_setup_for_playing(instance_name, instance_type, instance_version, minecraft_directory, result, check_for_closing_afterwards)
+        )
+        self.mod_update_task.start()
 
-    def _finish_playing(self, instance_name: str, instance_type: str, instance_version: str, minecraft_directory: str, result: ModUpdateResult):
+    def _finish_setup_for_playing(self, instance_name: str, instance_type: str, instance_version: str, minecraft_directory: str, result: ModUpdateResult, check_for_closing_afterwards=True):
         """ This is called when the mods are downloaded after pressing play. """
         self.mod_update_task = None
 
@@ -167,7 +168,9 @@ class InstancePageClass:
 
         if self.data.settings.show_mods_popup:
             self._show_mod_update_problems(instance_type, instance_version, result)
-        self._close_packedmc_if_selected()
+
+        if check_for_closing_afterwards:
+            self._close_packedmc_if_selected()
 
     def _show_mod_update_problems(self, instance_type: str, instance_version: str, result: ModUpdateResult):
         if not result.has_problems:
@@ -274,7 +277,6 @@ class InstancePageClass:
             parent.USE_STANDARD_OPTIONS.setEnabled(True)
 
         # Display the mods in their correct state
-        # TODO: Check which mods are available for this version and which aren't and mark them. Then update the mod data for the ones that aren't.
         mod_display_data = []
         for mod_name in sorted(self.data.mods.keys()):
             if instance_data.type in self.data.mods[mod_name].loaders:
