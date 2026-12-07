@@ -16,6 +16,8 @@ from utils.file_paths import MINECRAFT_DIRECTORY, is_subdir_of_user_home, PACKED
 from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher
 from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS, get_installed_versions
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
+from minecraft_api.auth import get_account, AuthError, AccountNotOwnMinecraft
+from minecraft_api.launch import launch_instance, save_options_file_direct
 from minecraft_api.fabric import VersionException
 
 # Import the MainWindow for Type Checking
@@ -25,6 +27,9 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# Placeholder for a future setting: True = launch the game directly through PackedMC, False = use the official Minecraft Launcher
+PACKEDMC_DIRECT_LAUNCH = False
 
 
 def _cleanup_name(instance_name: str) -> str:
@@ -66,11 +71,12 @@ class InstancePageClass:
 
         actual_instance_data = self.data.instances[instance_name]
 
-        # Check if the Minecraft Launcher is already running
-        for proc in psutil.process_iter(['name', 'exe']):
-            if proc.info['name'] and "Minecraft" in proc.info['name']:
-                QMessageBox.warning(self.parent, 'Could not play', f'Found "{proc.info['name']}" running. Please close the Minecraft Launcher and the open Minecraft Instances. \nOtherwise PackedMC can not launch the game correctly. \nIf you are unable to close the Launcher normally, try closing it via the Task Manager.')
-                return
+        # Check if the Minecraft Launcher is already running (only relevant for the official launcher)
+        if not PACKEDMC_DIRECT_LAUNCH:
+            for proc in psutil.process_iter(['name', 'exe']):
+                if proc.info['name'] and "Minecraft" in proc.info['name']:
+                    QMessageBox.warning(self.parent, 'Could not play', f'Found "{proc.info['name']}" running. Please close the Minecraft Launcher and the open Minecraft Instances. \nOtherwise PackedMC can not launch the game correctly. \nIf you are unable to close the Launcher normally, try closing it via the Task Manager.')
+                    return
 
         # Check if the minecraft directory is valid
         minecraft_directory = self.data.instances[instance_name].minecraft_directory
@@ -80,7 +86,10 @@ class InstancePageClass:
 
         # Save the actual options file from the minecraft directory
         last_played_instance = self.data.last_played_instance
-        save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
+        if PACKEDMC_DIRECT_LAUNCH:
+            save_options_file_direct(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
+        else:
+            save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
 
         # Load the instance file from packedmc for the selected instance
         load_options_file_from_packedmc(instance_name, actual_instance_data, self.get_default_instance_name())
@@ -89,6 +98,15 @@ class InstancePageClass:
         self.data.last_played_instance = instance_name
         self.data.save()
 
+        # Start the game, either directly or through the official launcher
+        if PACKEDMC_DIRECT_LAUNCH:
+            if not self._launch_direct(instance_name, actual_instance_data, minecraft_directory):
+                logger.error("Did not launch directly!")
+                return
+        else:
+            self._launch_official(instance_name, actual_instance_data, minecraft_directory)
+
+    def _launch_official(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
         # Create a profile in the official Minecraft Launcher with the correct data and then start it
         try:
             write_instance_data_to_profiles_file(instance_name, actual_instance_data)
@@ -103,6 +121,30 @@ class InstancePageClass:
 
         start_official_launcher()
 
+        self._update_mods(instance_name, actual_instance_data, minecraft_directory)
+
+    def _launch_direct(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str) -> bool:
+        """Returns whether the game was started."""
+        # The mods have to be in place before the game starts
+        self._update_mods(instance_name, actual_instance_data, minecraft_directory)
+
+        try:
+            account = get_account()  # Blocks while the user logs in. Should be moved to a worker thread
+            launch_instance(instance_name, actual_instance_data, account)
+        except AccountNotOwnMinecraft:
+            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
+            return False
+        except AuthError as e:
+            QMessageBox.warning(self.parent, 'Could not play', str(e))
+            return False
+        except Exception as e:
+            logger.error('Could not launch the game', exc_info=e)
+            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {e}')
+            return False
+
+        return True
+
+    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
         if actual_instance_data.type != 'Release' and actual_instance_data.type != 'Snapshot':
             # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
             # The values are stored now, because the instance can be edited while the mods are downloading.
