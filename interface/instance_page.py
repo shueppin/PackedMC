@@ -14,7 +14,7 @@ from utils.mod_files_handler import ModUpdateTask, ModUpdateResult, move_mods_fr
 from utils.data_file_helper import Data, AdvancedArgumentsData, SingleInstanceData, DEFAULT_INSTANCE_NAME
 from utils.file_paths import MINECRAFT_DIRECTORY, is_subdir_of_user_home, PACKEDMC_OPTIONS_FILES_DIRECTORY
 from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher
-from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS, get_installed_versions
+from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS, get_installed_versions, LATEST_RELEASE
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
 from minecraft_api.fabric import VersionException
 
@@ -257,9 +257,14 @@ class InstancePageClass:
     def mod_version_check_function(self, mod_name: str) -> bool:
         """ This function is used to check whether the given mod is compatible with the selected instance version. """
         instance_data = self.data.instances[self.selected_instance_name]
+        instance_version = instance_data.version
+        # Decode "latest" to the actual latest version
+        if instance_version == "latest":
+            instance_version = LATEST_RELEASE
+
         mod_data = self.data.mods[mod_name]
 
-        return instance_data.version in mod_data.supported_versions
+        return instance_version in mod_data.supported_versions
 
     def _changed_instance_name(self):
         # Get the old and the new instance name
@@ -387,7 +392,7 @@ class InstancePageClass:
         version = self.parent.INSTANCE_VERSION_SELECTION.currentText()
         self.data.instances[self.selected_instance_name].version = version
 
-        # Change the timestamp of all the mods for this instance
+        # Change the timestamp of all the mods for this instance, so they are downloaded again next time.
         for mod_name in self.data.instances[self.selected_instance_name].mods:
             mod_url, filename, last_checked = self.data.instances[self.selected_instance_name].mods[mod_name]
             self.data.instances[self.selected_instance_name].mods[mod_name] = (mod_url, filename, 0)

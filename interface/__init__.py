@@ -164,6 +164,11 @@ class MainWindow(QMainWindow, MainWindowElements):
         mod_update_thread = threading.Thread(target=update_mod_files, args=(self, last_played_instance, instance_mods, instance_version, instance_type), daemon=True)
         mod_update_thread.start()
 
+        # Disable the forge option for instance type.
+        # TODO: Remove, when forge support is added
+        item = self.INSTANCE_TYPE_SELECTION.model().item(3)
+        item.setEnabled(False)
+
     '''
     Main Page
     '''
