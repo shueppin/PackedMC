@@ -359,6 +359,71 @@ def running_processes(monkeypatch):
     return names
 
 
+# ----------------------------------------------------------------------------------- Microsoft login and game
+class FakeMicrosoftApp:
+    """
+    Stand-in for ``msal.PublicClientApplication``. The real one would open the browser and wait for the user.
+    By default nobody is logged in and the interactive login is cancelled.
+    """
+
+    def __init__(self):
+        self.accounts: list[dict] = []
+        self.silent_result: dict | None = None
+        self.interactive_result: dict = {'error': 'access_denied'}
+        self.calls: list[tuple[str, dict]] = []
+
+    def get_accounts(self):
+        return list(self.accounts)
+
+    def acquire_token_silent(self, scopes, account):
+        self.calls.append(('silent', {'scopes': scopes, 'account': account}))
+        return self.silent_result
+
+    def acquire_token_interactive(self, scopes, **kwargs):
+        self.calls.append(('interactive', {'scopes': scopes, **kwargs}))
+        return self.interactive_result
+
+    def remove_account(self, account):
+        self.accounts.remove(account)
+
+
+@pytest.fixture(autouse=True)
+def microsoft_app(monkeypatch):
+    from minecraft_api.auth import microsoft
+    app = FakeMicrosoftApp()
+    monkeypatch.setattr(microsoft, '_app', app)
+    return app
+
+
+@dataclass
+class GameLibraryRecorder:
+    """ What PackedMC asked ``minecraft_launcher_lib`` to do (the real one would download gigabytes). """
+    installed: list[tuple[str, str]] = field(default_factory=list)  # (version id, minecraft directory)
+    commands: list[tuple[str, str, dict]] = field(default_factory=list)  # (version id, minecraft directory, options)
+
+
+@pytest.fixture(autouse=True)
+def game_library(monkeypatch):
+    import minecraft_launcher_lib as mll
+    recorder = GameLibraryRecorder()
+
+    def get_command(version, directory, options):
+        recorder.commands.append((version, directory, options))
+        return ['java', version]
+
+    monkeypatch.setattr(mll.install, 'install_minecraft_version', lambda version, directory, *args, **kwargs: recorder.installed.append((version, directory)))
+    monkeypatch.setattr(mll.command, 'get_minecraft_command', get_command)
+    return recorder
+
+
+# TODO: Remove when implemented toggle
+@pytest.fixture
+def official_launcher(monkeypatch):
+    """ Play through the official Minecraft Launcher instead of the direct launch, which is the default. """
+    from interface import instance_page
+    monkeypatch.setattr(instance_page, 'PACKEDMC_DIRECT_LAUNCH', False)
+
+
 # ------------------------------------------------------------------------------------------------- main window
 @pytest.fixture
 def stylesheet_calls(monkeypatch):

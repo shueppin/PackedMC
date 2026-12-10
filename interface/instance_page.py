@@ -65,6 +65,7 @@ class _DirectLaunchTask(QObject):
 
 
 # Placeholder for a future setting: True = launch the game directly through PackedMC, False = use the official Minecraft Launcher
+# TODO: Remove this setting and make it a user option in the settings page, so that the user can choose whether to launch directly or through the official launcher.
 PACKEDMC_DIRECT_LAUNCH = True
 
 
