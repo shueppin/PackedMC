@@ -416,18 +416,27 @@ def move_mods_from_packedmc_to_minecraft(instance_name: str, minecraft_directory
         backup_directory = os.path.join(mods_directory, backup_directory_name)
         os.mkdir(backup_directory)
         for filename in actual_mod_files:
-            shutil.move(os.path.join(mods_directory, filename), backup_directory)
+            try:
+                shutil.move(os.path.join(mods_directory, filename), backup_directory)
+            except FileNotFoundError:
+                logger.warning(f'Could not backup the mod file "{filename}". The file was not found in the Minecraft mods folder.')
 
     # Remove all the files which are not replaced soon with the files from the PackedMC mods directory
     new_mod_files = os.listdir(packedmc_mods_directory)
     for filename in old_packedmc_copied_files:
         if filename not in new_mod_files:
             if os.path.exists(os.path.join(mods_directory, filename)):
-                os.remove(os.path.join(mods_directory, filename))
+                try:
+                    os.remove(os.path.join(mods_directory, filename))
+                except FileNotFoundError:
+                    logger.warning(f'Could not remove the old PackedMC mod file "{filename}" from the Minecraft mods folder. The file was not found in the Minecraft mods folder.')
 
     # Copy all files from the packedmc mods folder to the minecraft mods folder and list them in the JSON file
     for filename in new_mod_files:
-        shutil.copy2(os.path.join(packedmc_mods_directory, filename), mods_directory)
+        try:
+            shutil.copy2(os.path.join(packedmc_mods_directory, filename), mods_directory)
+        except FileNotFoundError:
+            logger.warning(f'Could not copy the mod file "{filename}" from PackedMC to the Minecraft mods folder. The file was not found in the PackedMC mods folder.')
 
     with open(packedmc_copied_mods_file, 'w') as f:
         json.dump(new_mod_files, f)
