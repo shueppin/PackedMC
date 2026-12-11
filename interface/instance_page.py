@@ -142,7 +142,8 @@ class InstancePageClass:
 
         # Start the game, either directly or through the official launcher
         if PACKEDMC_DIRECT_LAUNCH:
-            self._launch_direct(instance_name, actual_instance_data, minecraft_directory)
+            # The mods have to be in place before the game starts
+            self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=True)
         else:
             self._launch_official(instance_name, actual_instance_data, minecraft_directory)
 
@@ -161,40 +162,29 @@ class InstancePageClass:
 
         start_official_launcher()
 
-        self._update_mods(instance_name, actual_instance_data, minecraft_directory)
+        self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=False)
 
-    def _launch_direct(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
-        # The mods have to be in place before the game starts
-        self._update_mods(instance_name, actual_instance_data, minecraft_directory, check_for_closing_afterwards=False)
-
-        self.direct_launch_task = _DirectLaunchTask(self.parent, self._direct_launch_finished)
-        self.direct_launch_task.start(instance_name, actual_instance_data)
-
-    def _direct_launch_finished(self, error: Exception | None):
-        self.direct_launch_task = None
-
-        if isinstance(error, AccountNotOwnMinecraft):
-            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
-        elif isinstance(error, AuthError):
-            QMessageBox.warning(self.parent, 'Could not play', str(error))
-        elif error is not None:
-            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {error}')
-
-    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, check_for_closing_afterwards=True):
+    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, direct_launch: bool):
+        """
+        This function calls workers and updates the mods (if there are any). _finish_setup_for_playing is called when the mods are downloaded.
+        """
         if actual_instance_data.type in ('Release', 'Snapshot'):
-            self._close_packedmc_if_selected()
+            if direct_launch:
+                self._start_direct_launch(instance_name, actual_instance_data)
+            else:
+                # This means it is run through the official launcher
+                self._close_packedmc_if_selected()
             return
 
         # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
-        # The values are stored now, because the instance can be edited while the mods are downloading.
-        instance_type, instance_version = actual_instance_data.type, actual_instance_data.version
+        # The values are stored now (using the task), because the instance can be edited while the mods are downloading.
         self.mod_update_task = ModUpdateTask(
-            self.parent, instance_name, actual_instance_data.mods, instance_version, instance_type,
-            on_finished=lambda result: self._finish_setup_for_playing(instance_name, instance_type, instance_version, minecraft_directory, result, check_for_closing_afterwards)
+            self.parent, instance_name, actual_instance_data.mods, actual_instance_data.version, actual_instance_data.type,
+            on_finished=lambda result: self._final_setup_for_playing_with_mods(instance_name, actual_instance_data, minecraft_directory, result, direct_launch)
         )
         self.mod_update_task.start()
 
-    def _finish_setup_for_playing(self, instance_name: str, instance_type: str, instance_version: str, minecraft_directory: str, result: ModUpdateResult, check_for_closing_afterwards=True):
+    def _final_setup_for_playing_with_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, result: ModUpdateResult, direct_launch: bool):
         """ This is called when the mods are downloaded after pressing play. """
         self.mod_update_task = None
 
@@ -202,10 +192,32 @@ class InstancePageClass:
         move_mods_from_packedmc_to_minecraft(instance_name, minecraft_directory)
 
         if self.data.settings.show_mods_popup:
-            self._show_mod_update_problems(instance_type, instance_version, result)
+            self._show_mod_update_problems(actual_instance_data.type, actual_instance_data.version, result)
 
-        if check_for_closing_afterwards:
+        if direct_launch:
+            self._start_direct_launch(instance_name, actual_instance_data)
+        else:
+            # This means it is run through the official launcher
             self._close_packedmc_if_selected()
+
+    def _start_direct_launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        # This does not need to close PackedMC, because _direct_launch_finished is called after the game is launched, which closes PackedMC if the setting is selected.
+        self.direct_launch_task = _DirectLaunchTask(self.parent, self._direct_launch_finished)
+        self.direct_launch_task.start(instance_name, actual_instance_data)
+
+    def _direct_launch_finished(self, error: Exception | None):
+        self.direct_launch_task = None
+
+        if error is None:
+            self._close_packedmc_if_selected()
+            return
+
+        if isinstance(error, AccountNotOwnMinecraft):
+            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
+        elif isinstance(error, AuthError):
+            QMessageBox.warning(self.parent, 'Could not play', str(error))
+        elif error is not None:
+            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {error}')
 
     def _show_mod_update_problems(self, instance_type: str, instance_version: str, result: ModUpdateResult):
         if not result.has_problems:

@@ -105,7 +105,6 @@ def test_the_window_is_not_blocked_and_a_second_play_is_refused(pages, monkeypat
     assert subprocesses.commands() == ['java 1.20.1']
 
 
-@pytest.mark.xfail(raises=AssertionError, reason='The launch is started without waiting for the mod download.')
 def test_the_game_waits_for_the_mods(pages, logged_in, monkeypatch, subprocesses):
     class UnfinishedModDownload:
         def __init__(self, *args, **kwargs):
@@ -121,14 +120,12 @@ def test_the_game_waits_for_the_mods(pages, logged_in, monkeypatch, subprocesses
     assert subprocesses.calls == []
 
 
-@pytest.mark.xfail(raises=AssertionError, reason='Vanilla instances close PackedMC before the game was started.')
 def test_packedmc_closes_only_after_a_release_was_started(pages, logged_in, closing):
     pages.play_instance('Survival')
 
     assert closing == [1]
 
 
-@pytest.mark.xfail(raises=AssertionError, reason='With the direct launch, Fabric instances never close PackedMC.')
 def test_packedmc_closes_after_a_fabric_instance_was_started(pages, logged_in, closing):
     pages.play_instance('Modded')
 
