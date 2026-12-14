@@ -43,8 +43,14 @@ def _xsts_token(xbl_token: str) -> tuple[str, str]:
         "TokenType": "JWT",
     })
     if response.status_code == 401:
-        code = response.json().get("XErr")
-        raise AuthError(_XSTS_ERRORS.get(code, f"Xbox authorization was denied (XErr {code})."))
+        try:
+            code: int = response.json().get("XErr")
+            # Set the message to the message from _XSTS_ERRORS if the code is known, otherwise use a generic message with the code.
+            message = _XSTS_ERRORS.get(code) or f"Xbox authorization was denied (XSTS XErr {code})."
+        except requests.exceptions.JSONDecodeError:
+            message = "Xbox authorization was denied."
+        raise AuthError(message)
+
     if not response.ok:
         raise AuthError(f"Xbox authorization failed ({response.status_code}).")
     data = response.json()

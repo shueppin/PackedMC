@@ -46,7 +46,7 @@ def test_get_jar_file_for_unknown_fabric_version_raises():
 
 
 def test_install_version_creates_directory_jar_and_json(fake_internet):
-    full_name = fabric.install_fabric_version(paths.VERSIONS_DIRECTORY, minecraft_version='1.21.4', fabric_version='0.16.9')
+    full_name = fabric.install_fabric_version(minecraft_version='1.21.4', fabric_version='0.16.9')
 
     assert full_name == 'fabric-loader-0.16.9-1.21.4'
     directory = paths.VERSIONS_DIRECTORY / full_name
@@ -57,7 +57,7 @@ def test_install_version_creates_directory_jar_and_json(fake_internet):
 
 
 def test_install_version_defaults_to_latest_release_and_newest_stable_fabric(fake_internet):
-    full_name = fabric.install_fabric_version(paths.VERSIONS_DIRECTORY)
+    full_name = fabric.install_fabric_version()
 
     assert full_name == 'fabric-loader-0.16.9-1.21.4'
     assert sorted(fake_internet.urls()) == sorted([LOADER_VERSIONS_URL, JAR_URL, PROFILE_URL])
@@ -65,17 +65,17 @@ def test_install_version_defaults_to_latest_release_and_newest_stable_fabric(fak
 
 
 def test_install_version_can_be_repeated_and_overwrites_the_files():
-    fabric.install_fabric_version(paths.VERSIONS_DIRECTORY, minecraft_version='1.21.4', fabric_version='0.16.9')
+    fabric.install_fabric_version(minecraft_version='1.21.4', fabric_version='0.16.9')
     jar = paths.VERSIONS_DIRECTORY / 'fabric-loader-0.16.9-1.21.4' / 'fabric-loader-0.16.9-1.21.4.jar'
     jar.write_bytes(b'corrupted')
 
-    fabric.install_fabric_version(paths.VERSIONS_DIRECTORY, minecraft_version='1.21.4', fabric_version='0.16.9')
+    fabric.install_fabric_version(minecraft_version='1.21.4', fabric_version='0.16.9')
 
     assert jar.read_bytes() == (RESPONSES_DIRECTORY / 'fabric-loader-0.16.9.jar').read_bytes()
 
 
 def test_install_version_for_unsupported_minecraft_version_creates_nothing():
     with pytest.raises(VersionException):
-        fabric.install_fabric_version(paths.VERSIONS_DIRECTORY, minecraft_version='1.0.0-unknown', fabric_version='0.16.9')
+        fabric.install_fabric_version(minecraft_version='1.0.0-unknown', fabric_version='0.16.9')
 
     assert directory_listing(paths.VERSIONS_DIRECTORY) == []

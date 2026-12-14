@@ -104,7 +104,7 @@ def test_a_failing_service_stops_the_chain(services, url, status, message):
     assert services.urls() == CHAIN[:CHAIN.index(url) + 1]
 
 
-@pytest.mark.parametrize('code, message', list(minecraft_services._XSTS_ERRORS.items()) + [(123, 'XErr 123')])
+@pytest.mark.parametrize('code, message', list(minecraft_services._XSTS_ERRORS.items()) + [(123, 'XSTS XErr 123')])
 def test_xsts_error_codes_are_explained(services, code, message):
     services.add_route(XSTS_URL, status=401, json={'XErr': code})
 
@@ -128,11 +128,10 @@ def test_network_errors_become_auth_errors(services, url):
         minecraft_services.get_minecraft_account('ms-token')
 
 
-@pytest.mark.xfail(raises=requests.exceptions.JSONDecodeError, reason='A 401 from XSTS without a JSON body is not turned into an AuthError.')
 def test_an_xsts_denial_without_a_body_is_an_auth_error(services):
     services.add_route(XSTS_URL, status=401)
 
-    with pytest.raises(AuthError):
+    with pytest.raises(AuthError, match='Xbox authorization was denied'):
         minecraft_services.get_minecraft_account('ms-token')
 
 

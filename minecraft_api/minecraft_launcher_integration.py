@@ -136,7 +136,7 @@ def write_instance_data_to_profiles_file(instance_name: str, actual_instance_dat
         if fabric_version_id:
             version_id = fabric_version_id
         else:  # No fabric version was found for this Minecraft version. Then it is installed.
-            version_id = install_fabric_version(VERSIONS_DIRECTORY, minecraft_version=version_id)
+            version_id = install_fabric_version(minecraft_version=version_id)
             logger.info(f'Installed fabric "{version_id}"')
 
     # Set the java args

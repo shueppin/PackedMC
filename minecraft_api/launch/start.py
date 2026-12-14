@@ -8,6 +8,11 @@ from utils.file_paths import MINECRAFT_DIRECTORY
 from .install import ensure_installed
 
 
+def _split_arguments(text: str) -> list[str]:
+    parts = shlex.split(text, posix=False)
+    return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in '"\'' else p for p in parts]
+
+
 def launch_instance(instance_name: str, instance_data, account: dict) -> subprocess.Popen:
     """Drop-in replacement for write_instance_data_to_profiles_file + start_official_launcher."""
     version_id = ensure_installed(instance_data.type, instance_data.version)
@@ -23,7 +28,7 @@ def launch_instance(instance_name: str, instance_data, account: dict) -> subproc
         "jvmArguments": [
             f"-Xms{args.start_heap_size}G",
             f"-Xmx{args.max_heap_size}G",
-            *shlex.split(args.other_arguments),
+            *_split_arguments(args.other_arguments),
         ],
     }
 

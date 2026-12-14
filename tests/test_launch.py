@@ -41,11 +41,10 @@ def test_no_matching_fabric_version_gives_none():
     assert fabric.find_installed_fabric_version('1.21.4') is None
 
 
-@pytest.mark.xfail(raises=AssertionError, reason='Only the part after the last "-" is compared, so pre-releases are never found.')
 def test_an_installed_fabric_pre_release_is_found():
-    add_versions('fabric-loader-0.16.9-1.21.4-pre1')
+    add_versions('fabric-loader-0.16.9-26.4-rc-1')
 
-    assert fabric.find_installed_fabric_version('1.21.4-pre1') == 'fabric-loader-0.16.9-1.21.4-pre1'
+    assert fabric.find_installed_fabric_version('26.4-rc-1') == 'fabric-loader-0.16.9-26.4-rc-1'
 
 
 # ===================================================================================================== ensure_installed
@@ -80,7 +79,6 @@ def test_an_unsupported_fabric_version_installs_nothing(game_library, fake_inter
     assert game_library.installed == []
 
 
-@pytest.mark.xfail(raises=FileNotFoundError, reason='Without the official launcher there may be no "versions" directory yet.')
 def test_fabric_can_be_installed_on_a_machine_without_a_versions_directory():
     shutil.rmtree(paths.VERSIONS_DIRECTORY)
 
@@ -116,7 +114,6 @@ def test_no_console_window_is_opened_on_windows(monkeypatch, subprocesses, platf
     assert subprocesses.calls[0].kwargs['creationflags'] == flags
 
 
-@pytest.mark.xfail(raises=AssertionError, reason='shlex.split uses POSIX rules and removes the backslashes of Windows paths.')
 def test_windows_paths_in_java_arguments_are_kept(game_library):
     launch_instance('Survival', make_instance(other_arguments=r'-Djava.io.tmpdir=C:\Temp'), ACCOUNT)
 

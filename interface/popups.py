@@ -250,7 +250,7 @@ class AdvancedOptionsHandler:
             minecraft_version_id = ALL_RELEASE_VERSIONS[0]
 
         try:
-            full_version_id = install_fabric_version(VERSIONS_DIRECTORY, minecraft_version=minecraft_version_id)
+            full_version_id = install_fabric_version(minecraft_version=minecraft_version_id)
         except VersionException:
             logger.warning(f'Found no Fabric version for Minecraft {minecraft_version_id}.')
             QMessageBox.warning(self.parent, 'Could not update Fabric', f'Found no Fabric version for Minecraft {minecraft_version_id}.')

@@ -55,7 +55,7 @@ def download_jar_file(fabric_version: str):
     return jar_file_content
 
 
-def install_fabric_version(versions_directory: Path, minecraft_version='', fabric_version='') -> str:
+def install_fabric_version(minecraft_version='', fabric_version='') -> str:
     """ Install the fabric in the version directory and return the full name of the installed version. """
     if not minecraft_version:
         minecraft_version = LATEST_RELEASE
@@ -69,7 +69,10 @@ def install_fabric_version(versions_directory: Path, minecraft_version='', fabri
 
     # Save the content
     full_version_id = f'fabric-loader-{fabric_version}-{minecraft_version}'
-    directory_path = versions_directory / full_version_id
+    directory_path = VERSIONS_DIRECTORY / full_version_id
+
+    # Ensure the versions directory exists
+    os.makedirs(VERSIONS_DIRECTORY, exist_ok=True)
 
     try:
         os.mkdir(directory_path)
@@ -100,15 +103,25 @@ def _return_fabric_version_keys(name):
     return tuple(int(p) for p in parts[2].split('.') if p.isdigit())
 
 
-def find_installed_fabric_version(minecraft_version: str) -> str | None:
+def find_installed_fabric_version(wanted_minecraft_version: str) -> str | None:
     """ Returns the newest installed fabric version for the given minecraft version, or None if not found. """
+    if not VERSIONS_DIRECTORY.exists():
+        return None
+
     fabric_names = []
+    correct_version_fabric_names = []
 
     for name in os.listdir(VERSIONS_DIRECTORY):
-        if name.startswith("fabric-loader") and name.split("-")[-1] == minecraft_version:
+        if name.startswith("fabric-loader"):
             fabric_names.append(name)
 
-    if fabric_names:
-        return max(fabric_names, key=_return_fabric_version_keys)
+    for fabric_name in fabric_names:
+        minecraft_version_parts = fabric_name.split("-")[3:]  # This removes "fabric-loader-{fabric_version}-", leaving only the minecraft version
+        minecraft_version = "-".join(minecraft_version_parts)
+        if minecraft_version == wanted_minecraft_version:
+            correct_version_fabric_names.append(fabric_name)
+
+    if correct_version_fabric_names:
+        return max(correct_version_fabric_names, key=_return_fabric_version_keys)
 
     return None

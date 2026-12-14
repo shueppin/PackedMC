@@ -21,7 +21,7 @@ def ensure_installed(instance_type: str, version: str) -> str:
         if fabric_version_id:
             version_id = fabric_version_id
         else:  # No fabric version was found for this Minecraft version. Then it is installed.
-            version_id = install_fabric_version(VERSIONS_DIRECTORY, minecraft_version=version_id)
+            version_id = install_fabric_version(minecraft_version=version_id)
             logger.info(f'Installed fabric "{version_id}"')
 
     # Also resolves "inheritsFrom" for Fabric and skips what is already present
