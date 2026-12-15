@@ -12,8 +12,10 @@ _app = msal.PublicClientApplication(CLIENT_ID, authority=AUTHORITY, token_cache=
 
 
 def get_microsoft_token(timeout: int = 300) -> str:
-    """Returns a Microsoft access token. Uses the cache/refresh token silently and only opens
-    the system browser (with a local redirect server handled by MSAL) when that is not possible."""
+    """
+    Returns a Microsoft access token. Uses the cache/refresh token silently and only opens
+    the system browser (with a local redirect server handled by MSAL) when that is not possible.
+    """
     accounts = _app.get_accounts()
     if accounts:
         result = _app.acquire_token_silent(SCOPES, account=accounts[0])

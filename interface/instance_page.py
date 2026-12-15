@@ -49,8 +49,10 @@ class _DirectLaunchTask(QObject):
 
     def _launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
         try:
+            logger.info("Authenticating your account")
             account = get_account()
-            launch_instance(instance_name, actual_instance_data, account)
+            logger.info(f"Starting instance: {instance_name}")
+            launch_instance(actual_instance_data, account)
             error = None
         except Exception as e:
             if not isinstance(e, (AccountNotOwnMinecraft, AuthError)):

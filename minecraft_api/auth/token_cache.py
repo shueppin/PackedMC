@@ -9,8 +9,10 @@ logger = logging.getLogger(__name__)
 
 
 def build_token_cache() -> msal.SerializableTokenCache:
-    """Encrypted cache on disk. Falls back to memory only (login needed on every start)
-    when no OS encryption is available, never to plain text."""
+    """
+    Encrypted cache on disk. Falls back to memory only (login needed on every start)
+    when no OS encryption is available, never to plain text.
+    """
     try:
         return PersistedTokenCache(build_encrypted_persistence(str(CACHE_FILE)))
     except Exception as e:

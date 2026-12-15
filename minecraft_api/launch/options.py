@@ -8,9 +8,11 @@ logger = logging.getLogger(__name__)
 
 
 def save_options_file_direct(last_played_instance_name: str, last_played_instance_data, default_instance_name: str):
-    """Direct-launch version of save_options_file_of_last_used_instance.
+    """
+    Direct-launch version of save_options_file_of_last_used_instance.
     The official version asks the launcher's profiles file which profile was played last,
-    which is meaningless when the official launcher is not used."""
+    which is meaningless when the official launcher is not used.
+    """
     name = default_instance_name if last_played_instance_data.use_default_options_file else last_played_instance_name
     output_file_path = PACKEDMC_OPTIONS_FILES_DIRECTORY / f'{name}.txt'
     minecraft_options_file_path = os.path.join(last_played_instance_data.minecraft_directory, 'options.txt')

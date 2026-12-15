@@ -82,8 +82,10 @@ def _minecraft_profile(mc_token: str) -> dict:
 
 
 def get_minecraft_account(ms_access_token: str) -> dict:
-    """Microsoft token -> Xbox Live -> XSTS -> Minecraft token -> profile.
-    Returns {"id", "name", "access_token"}, which is what launch_instance needs."""
+    """
+    Microsoft token -> Xbox Live -> XSTS -> Minecraft token -> profile.
+    Returns {"id", "name", "access_token"}, which is what launch_instance needs.
+    """
     xbl_token = _xbox_live_token(ms_access_token)
     xsts_token, user_hash = _xsts_token(xbl_token)
     mc_token = _minecraft_token(xsts_token, user_hash)

@@ -89,7 +89,7 @@ def test_fabric_can_be_installed_on_a_machine_without_a_versions_directory():
 def test_launching_passes_account_directory_and_java_arguments(game_library, subprocesses):
     instance = make_instance(start_heap_size=2, max_heap_size=6, other_arguments='-XX:+UseG1GC "-Dname=two words"')
 
-    launch_instance('Survival', instance, ACCOUNT)
+    launch_instance(instance, ACCOUNT)
 
     [(version, directory, options)] = game_library.commands
     assert (version, directory) == ('1.21.4', str(paths.MINECRAFT_DIRECTORY))
@@ -109,13 +109,13 @@ def test_no_console_window_is_opened_on_windows(monkeypatch, subprocesses, platf
     monkeypatch.setattr(sys, 'platform', platform)
     monkeypatch.setattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000, raising=False)  # Only exists on Windows
 
-    start.launch_instance('Survival', make_instance(), ACCOUNT)
+    start.launch_instance(make_instance(), ACCOUNT)
 
     assert subprocesses.calls[0].kwargs['creationflags'] == flags
 
 
 def test_windows_paths_in_java_arguments_are_kept(game_library):
-    launch_instance('Survival', make_instance(other_arguments=r'-Djava.io.tmpdir=C:\Temp'), ACCOUNT)
+    launch_instance(make_instance(other_arguments=r'-Djava.io.tmpdir=C:\Temp'), ACCOUNT)
 
     assert r'-Djava.io.tmpdir=C:\Temp' in game_library.commands[0][2]['jvmArguments']
 
