@@ -6,7 +6,8 @@ import pytest
 import requests
 
 from minecraft_api.auth import AccountNotOwnMinecraft, AuthError, get_account, logout, microsoft, minecraft_services, token_cache
-from minecraft_api.auth.config import CACHE_FILE, SCOPES
+from minecraft_api.auth import account_cache, login
+from minecraft_api.auth.config import MICROSOFT_CACHE_FILE, SCOPES
 
 from . import fake_file_paths as paths
 
@@ -89,6 +90,55 @@ def test_get_account_runs_the_whole_chain(microsoft_app, services):
     assert all(request.timeout == 30 for request in services.requests)
 
 
+def test_offline_login_uses_the_encrypted_cached_minecraft_account(microsoft_app, services, monkeypatch):
+    microsoft_app.interactive_result = {'access_token': 'ms-token'}
+    get_account()
+    monkeypatch.setattr(account_cache, '_CACHED_ACCOUNT', None)
+
+    services.go_offline()
+
+    assert get_account() == {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+    cached_account = account_cache.get_cached_minecraft_account()
+    assert cached_account == {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+    persistence = token_cache.build_encrypted_persistence(str(MICROSOFT_CACHE_FILE.with_name('minecraft_account.bin')))
+    assert 'access_token' not in persistence.load()
+
+
+def test_offline_microsoft_login_uses_the_cached_minecraft_account(monkeypatch):
+    account = {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+    monkeypatch.setattr(login, 'get_cached_minecraft_account', lambda: account)
+
+    def offline():
+        raise microsoft.AuthNetworkError('Microsoft is offline')
+
+    monkeypatch.setattr(login, 'get_microsoft_token', offline)
+
+    assert get_account() == {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+
+
+def test_offline_login_without_a_previously_cached_verified_profile_fails(monkeypatch):
+    monkeypatch.setattr(account_cache, '_CACHED_ACCOUNT', None)
+
+    def offline():
+        raise microsoft.AuthNetworkError('Microsoft is offline')
+
+    monkeypatch.setattr(login, 'get_microsoft_token', offline)
+
+    with pytest.raises(microsoft.AuthNetworkError, match='Microsoft is offline'):
+        get_account()
+
+
+def test_account_that_does_not_own_minecraft_is_never_cached(microsoft_app, services, monkeypatch):
+    microsoft_app.interactive_result = {'access_token': 'ms-token'}
+    services.add_route(PROFILE_URL, status=404)
+    monkeypatch.setattr(account_cache, '_CACHED_ACCOUNT', None)
+
+    with pytest.raises(AccountNotOwnMinecraft):
+        get_account()
+
+    assert account_cache.get_cached_minecraft_account() is None
+
+
 @pytest.mark.parametrize('url, status, message', [
     (XBL_URL, 400, r'Xbox Live login failed \(400\)'),
     (XSTS_URL, 500, r'Xbox authorization failed \(500\)'),
@@ -143,8 +193,8 @@ def test_the_token_cache_is_encrypted_on_disk(monkeypatch):
     monkeypatch.setattr(token_cache, 'PersistedTokenCache', lambda given: cache if given is persistence else None)
 
     assert token_cache.build_token_cache() is cache
-    assert locations == [str(CACHE_FILE)]
-    assert CACHE_FILE.parent == paths.PACKEDMC_MINECRAFT_DATA_DIRECTORY
+    assert locations == [str(MICROSOFT_CACHE_FILE)]
+    assert MICROSOFT_CACHE_FILE.parent == paths.PACKEDMC_MINECRAFT_DATA_DIRECTORY
 
 
 def test_without_encryption_tokens_stay_in_memory(monkeypatch, caplog):
@@ -157,4 +207,4 @@ def test_without_encryption_tokens_stay_in_memory(monkeypatch, caplog):
 
     assert type(cache) is msal.SerializableTokenCache
     assert 'no keyring' in caplog.text
-    assert not CACHE_FILE.exists()  # Never plain text
+    assert not MICROSOFT_CACHE_FILE.exists()  # Never plain text

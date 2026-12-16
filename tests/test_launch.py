@@ -86,7 +86,9 @@ def test_fabric_can_be_installed_on_a_machine_without_a_versions_directory():
 
 
 # ====================================================================================================== launch_instance
-def test_launching_passes_account_directory_and_java_arguments(game_library, subprocesses):
+def test_launching_passes_account_directory_and_java_arguments(game_library, subprocesses, monkeypatch):
+    monkeypatch.setattr(start, 'PACKEDMC_VERSION', "1.0.3")
+
     instance = make_instance(start_heap_size=2, max_heap_size=6, other_arguments='-XX:+UseG1GC "-Dname=two words"')
 
     launch_instance(instance, ACCOUNT)
@@ -96,12 +98,23 @@ def test_launching_passes_account_directory_and_java_arguments(game_library, sub
     assert options == {
         'username': 'Steve', 'uuid': 'uuid-1', 'token': 'mc-token',
         'gameDirectory': instance.minecraft_directory,
-        'launcherName': 'PackedMC', 'launcherVersion': '1.0',
+        'launcherName': 'PackedMC', 'launcherVersion': '1.0.3',
         'jvmArguments': ['-Xms2G', '-Xmx6G', '-XX:+UseG1GC', '-Dname=two words'],
     }
     [call] = subprocesses.calls
     assert call.args == (['java', '1.21.4'],)
     assert call.kwargs['cwd'] == instance.minecraft_directory
+
+
+def test_offline_account_cannot_join_multiplayer_servers(game_library, subprocesses):
+    launch_instance(make_instance(), {'id': 'uuid-1', 'name': 'Steve', 'offline': True})
+
+    options = game_library.commands[0][2]
+    assert options['username'] == 'Steve'
+    assert options['uuid'] == start._offline_uuid('Steve')
+    assert options['token'] == ''
+    assert options['disableMultiplayer'] is True
+    assert 'access_token' not in options
 
 
 @pytest.mark.parametrize('platform, flags', [('win32', 0x08000000), ('linux', 0)])

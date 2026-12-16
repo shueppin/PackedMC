@@ -1,6 +1,6 @@
 import requests
 
-from .errors import AuthError, AccountNotOwnMinecraft
+from .errors import AuthError, AuthNetworkError, AccountNotOwnMinecraft
 
 _TIMEOUT = 30
 
@@ -17,7 +17,7 @@ def _post(url: str, payload: dict) -> requests.Response:
     try:
         return requests.post(url, json=payload, headers={"Accept": "application/json"}, timeout=_TIMEOUT)
     except requests.RequestException as e:
-        raise AuthError(f"Could not reach {url}: {e}")
+        raise AuthNetworkError(f"Could not reach {url}: {e}")
 
 
 def _xbox_live_token(ms_access_token: str) -> str:
@@ -73,7 +73,7 @@ def _minecraft_profile(mc_token: str) -> dict:
         response = requests.get("https://api.minecraftservices.com/minecraft/profile",
                                 headers={"Authorization": f"Bearer {mc_token}"}, timeout=_TIMEOUT)
     except requests.RequestException as e:
-        raise AuthError(f"Could not load the Minecraft profile: {e}")
+        raise AuthNetworkError(f"Could not load the Minecraft profile: {e}")
     if response.status_code == 404:
         raise AccountNotOwnMinecraft("This Microsoft account does not own Minecraft Java Edition.")
     if not response.ok:

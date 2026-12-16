@@ -1,7 +1,9 @@
+import hashlib
 import shlex
 import subprocess
 import sys
 import logging
+import uuid
 
 import minecraft_launcher_lib as mll
 
@@ -18,6 +20,13 @@ def _split_arguments(text: str) -> list[str]:
     return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in '"\'' else p for p in parts]
 
 
+def _offline_uuid(username: str) -> str:
+    digest = bytearray(hashlib.md5(f"OfflinePlayer:{username}".encode("utf-8")).digest())
+    digest[6] = (digest[6] & 0x0F) | 0x30
+    digest[8] = (digest[8] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(digest)))
+
+
 def launch_instance(instance_data: SingleInstanceData, account: dict) -> subprocess.Popen:
     """
     This function launches a Minecraft instance with the given instance data and account information.
@@ -25,10 +34,11 @@ def launch_instance(instance_data: SingleInstanceData, account: dict) -> subproc
     version_id = ensure_installed(instance_data.type, instance_data.version)
     args = instance_data.advanced_arguments
 
+    offline = account.get("offline", False)
     options = {
         "username": account["name"],
-        "uuid": account["id"],
-        "token": account["access_token"],
+        "uuid": _offline_uuid(account["name"]) if offline else account["id"],
+        "token": "" if offline else account["access_token"],
         "gameDirectory": instance_data.minecraft_directory,
         "launcherName": "PackedMC",
         "launcherVersion": PACKEDMC_VERSION,
@@ -38,6 +48,8 @@ def launch_instance(instance_data: SingleInstanceData, account: dict) -> subproc
             *_split_arguments(args.other_arguments),
         ],
     }
+    if offline:
+        options["disableMultiplayer"] = True
 
     logger.info("Launching Minecraft instance...")
     command = mll.command.get_minecraft_command(version_id, str(MINECRAFT_DIRECTORY), options)
