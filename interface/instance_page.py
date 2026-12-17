@@ -20,6 +20,7 @@ from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS,
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
 from minecraft_api.auth import get_account, AuthError, AccountNotOwnMinecraft
 from minecraft_api.launch import launch_instance, save_options_file_direct
+from minecraft_api.launch.install import UnableToInstallVersion
 from minecraft_api.fabric import VersionException
 
 # Import the MainWindow for Type Checking
@@ -52,6 +53,7 @@ class _DirectLaunchTask(QObject):
             logger.info("Authenticating your account")
             account = get_account()
             logger.info(f"Starting instance: {instance_name}")
+            # TODO: Show a progress bar while launching the game (via a callback function)
             launch_instance(actual_instance_data, account)
             error = None
         except Exception as e:
@@ -211,6 +213,7 @@ class InstancePageClass:
         self.direct_launch_task = None
 
         if error is None:
+            logger.info("Successfully started Minecraft")
             self._close_packedmc_if_selected()
             return
 
@@ -218,6 +221,8 @@ class InstancePageClass:
             QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
         elif isinstance(error, AuthError):
             QMessageBox.warning(self.parent, 'Could not play', str(error))
+        elif isinstance(error, UnableToInstallVersion):
+            QMessageBox.warning(self.parent, 'Could not play', 'Could not install the selected Minecraft version. Please check your internet connection and try again.')
         elif error is not None:
             QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {error}')
 

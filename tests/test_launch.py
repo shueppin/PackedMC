@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import pytest
+import requests
 
 from minecraft_api import fabric
 from minecraft_api.launch import install, launch_instance, save_options_file_direct, start
@@ -57,6 +58,54 @@ def test_a_vanilla_version_is_installed_as_is(game_library, fake_internet, insta
 
 def test_latest_means_the_newest_release(game_library):
     assert install.ensure_installed('Release', 'latest') == '1.21.4'
+
+
+def test_a_failed_install_is_not_treated_as_success(monkeypatch):
+    def fail_install(*args, **kwargs):
+        raise OSError('offline and files are missing')
+
+    monkeypatch.setattr(install.mll.install, 'install_minecraft_version', fail_install)
+
+    with pytest.raises(OSError, match='offline and files are missing'):
+        install.ensure_installed('Release', '1.20.1')
+
+
+def test_offline_runtime_download_uses_an_installed_runtime(monkeypatch):
+    def fail_runtime_install(*args, **kwargs):
+        def install_jvm_runtime(jvm_version):
+            raise requests.exceptions.ConnectionError('offline')
+
+        install_jvm_runtime('java-runtime-gamma')
+
+    monkeypatch.setattr(install.mll.install, 'install_minecraft_version', fail_runtime_install)
+    monkeypatch.setattr(install.mll.runtime, 'get_executable_path', lambda version, directory: 'java.exe')
+
+    assert install.ensure_installed('Release', '1.20.1') == '1.20.1'
+
+
+def test_offline_runtime_download_still_fails_without_an_installed_runtime(monkeypatch):
+    def fail_runtime_install(*args, **kwargs):
+        def install_jvm_runtime(jvm_version):
+            raise requests.exceptions.ConnectionError('offline')
+
+        install_jvm_runtime('java-runtime-gamma')
+
+    monkeypatch.setattr(install.mll.install, 'install_minecraft_version', fail_runtime_install)
+    monkeypatch.setattr(install.mll.runtime, 'get_executable_path', lambda version, directory: None)
+
+    with pytest.raises(install.UnableToInstallVersion):
+        install.ensure_installed('Release', '1.20.1')
+
+
+def test_offline_non_runtime_download_error_is_not_ignored(monkeypatch):
+    def fail_install(*args, **kwargs):
+        raise requests.exceptions.ConnectionError('offline')
+
+    monkeypatch.setattr(install.mll.install, 'install_minecraft_version', fail_install)
+    monkeypatch.setattr(install.mll.runtime, 'get_executable_path', lambda version, directory: 'java.exe')
+
+    with pytest.raises(install.UnableToInstallVersion):
+        install.ensure_installed('Release', '1.20.1')
 
 
 def test_an_installed_fabric_version_is_reused(game_library, fake_internet):
