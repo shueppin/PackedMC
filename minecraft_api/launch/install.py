@@ -17,7 +17,7 @@ class UnableToInstallVersion(Exception):
 def _has_runtime_for_failed_install(error: requests.exceptions.ConnectionError) -> bool:
     """
     This checks if the ConnectionError was raised during a runtime download and if the runtime is already installed.
-    If it was raised before, it returns False, meaning the error should be raised again.
+    If it was raised before, it returns False, meaning an error should be raised.
     """
     traceback = error.__traceback__
     while traceback:
@@ -34,7 +34,11 @@ def _has_runtime_for_failed_install(error: requests.exceptions.ConnectionError) 
     return False
 
 
-def ensure_installed(instance_type: str, version: str) -> str:
+def ensure_installed(instance_type: str, version: str,
+                     status_function=lambda status: logger.info(status),
+                     max_progress_function=lambda max_progress: None,
+                     progress_function=lambda progress: None
+                     ) -> str:
     """
     Makes sure the version (game, libraries, assets, Java runtime) is installed.
     Returns the version id to launch.
@@ -50,10 +54,9 @@ def ensure_installed(instance_type: str, version: str) -> str:
             logger.info(f'Installing fabric "{version_id}"')
             version_id = install_fabric_version(minecraft_version=version_id)
 
-    # TODO: Show progress bar while installing (via a callback function)
     # Also resolves "inheritsFrom" for Fabric and skips what is already present
     logger.info(f'Installing / Ensuring other game files for Minecraft {version_id}')
-    callback = {"setStatus": lambda status: logger.info(status)}
+    callback = {"setStatus": status_function, "setMax": max_progress_function, "setProgress": progress_function}
     try:
         mll.install.install_minecraft_version(version_id, str(MINECRAFT_DIRECTORY), callback=callback)
     except requests.exceptions.ConnectionError as error:

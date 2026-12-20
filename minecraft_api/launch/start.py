@@ -27,11 +27,16 @@ def _offline_uuid(username: str) -> str:
     return str(uuid.UUID(bytes=bytes(digest)))
 
 
-def launch_instance(instance_data: SingleInstanceData, account: dict) -> subprocess.Popen:
+def launch_instance(instance_data: SingleInstanceData, account: dict,
+                    confirm_offline_launch_function=lambda: True,
+                    installation_status_function=lambda status: logger.info(status),
+                    installation_max_progress_function=lambda max_progress: None,
+                    installation_progress_function=lambda progress: None
+                    ) -> subprocess.Popen | int:
     """
     This function launches a Minecraft instance with the given instance data and account information.
     """
-    version_id = ensure_installed(instance_data.type, instance_data.version)
+    version_id = ensure_installed(instance_data.type, instance_data.version, installation_status_function, installation_max_progress_function, installation_progress_function)
     args = instance_data.advanced_arguments
 
     offline = account.get("offline", False)
@@ -49,9 +54,12 @@ def launch_instance(instance_data: SingleInstanceData, account: dict) -> subproc
         ],
     }
     if offline:
-        options["disableMultiplayer"] = True
+        if confirm_offline_launch_function():
+            options["disableMultiplayer"] = True
+        else:
+            return 0
 
-    logger.info("Launching Minecraft instance...")
+    logger.info("Starting Minecraft")
     command = mll.command.get_minecraft_command(version_id, str(MINECRAFT_DIRECTORY), options)
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     return subprocess.Popen(command, cwd=instance_data.minecraft_directory, creationflags=flags)

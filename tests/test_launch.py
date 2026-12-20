@@ -70,6 +70,30 @@ def test_a_failed_install_is_not_treated_as_success(monkeypatch):
         install.ensure_installed('Release', '1.20.1')
 
 
+def test_install_progress_callbacks_are_forwarded(monkeypatch):
+    statuses = []
+    maximums = []
+    progress = []
+
+    def install_version(version, directory, callback):
+        callback['setStatus']('Downloading libraries')
+        callback['setMax'](12)
+        callback['setProgress'](7)
+
+    monkeypatch.setattr(install.mll.install, 'install_minecraft_version', install_version)
+
+    assert install.ensure_installed(
+        'Release',
+        '1.20.1',
+        statuses.append,
+        maximums.append,
+        progress.append,
+    ) == '1.20.1'
+    assert statuses == ['Downloading libraries']
+    assert maximums == [12]
+    assert progress == [7]
+
+
 def test_offline_runtime_download_uses_an_installed_runtime(monkeypatch):
     def fail_runtime_install(*args, **kwargs):
         def install_jvm_runtime(jvm_version):
@@ -164,6 +188,50 @@ def test_offline_account_cannot_join_multiplayer_servers(game_library, subproces
     assert options['token'] == ''
     assert options['disableMultiplayer'] is True
     assert 'access_token' not in options
+
+
+def test_offline_launch_is_canceled_when_confirmation_is_rejected(game_library, subprocesses):
+    confirmations = []
+
+    result = launch_instance(
+        make_instance(),
+        {'id': 'uuid-1', 'name': 'Steve', 'offline': True},
+        confirm_offline_launch_function=lambda: confirmations.append(True) or False,
+    )
+
+    assert result == 0
+    assert confirmations == [True]
+    assert game_library.commands == []
+    assert subprocesses.calls == []
+
+
+def test_launch_passes_installation_callbacks_to_ensure_installed(monkeypatch):
+    callbacks = []
+
+    def fake_ensure(instance_type, version, status, maximum, progress):
+        callbacks.extend((status, maximum, progress))
+        status('Checking files')
+        maximum(20)
+        progress(5)
+        return '1.21.4'
+
+    monkeypatch.setattr(start, 'ensure_installed', fake_ensure)
+
+    statuses = []
+    maximums = []
+    progress = []
+    launch_instance(
+        make_instance(),
+        ACCOUNT,
+        installation_status_function=statuses.append,
+        installation_max_progress_function=maximums.append,
+        installation_progress_function=progress.append,
+    )
+
+    assert len(callbacks) == 3
+    assert statuses == ['Checking files']
+    assert maximums == [20]
+    assert progress == [5]
 
 
 @pytest.mark.parametrize('platform, flags', [('win32', 0x08000000), ('linux', 0)])

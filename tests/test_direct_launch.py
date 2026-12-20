@@ -4,6 +4,7 @@ Tests for pressing play with the direct launch (interface/instance_page.py), thr
 import threading
 
 import pytest
+from PyQt6.QtCore import Qt
 
 from interface import instance_page
 from minecraft_api.auth import AccountNotOwnMinecraft, AuthError
@@ -130,3 +131,34 @@ def test_packedmc_closes_after_a_fabric_instance_was_started(pages, logged_in, c
     pages.play_instance('Modded')
 
     assert closing == [1]
+
+
+def test_offline_launch_dialog_can_confirm(pages, monkeypatch, real_threads, qtbot, subprocesses):
+    offline_account = {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+    monkeypatch.setattr(instance_page, 'get_account', lambda: offline_account)
+
+    pages.play_instance('Survival')
+
+    task = pages.direct_launch_task
+    qtbot.waitUntil(task.progress_dialog.isVisible, timeout=5000)
+    qtbot.waitUntil(task.progress_dialog.offline_prompt.isVisible, timeout=5000)
+    qtbot.mouseClick(task.progress_dialog.launch_offline_button, Qt.MouseButton.LeftButton)
+
+    qtbot.waitUntil(lambda: pages.direct_launch_task is None, timeout=5000)
+    assert subprocesses.commands() == ['java 1.20.1']
+
+
+def test_offline_launch_dialog_can_cancel(pages, monkeypatch, real_threads, qtbot, subprocesses, closing):
+    offline_account = {'id': 'uuid-1', 'name': 'Steve', 'offline': True}
+    monkeypatch.setattr(instance_page, 'get_account', lambda: offline_account)
+
+    pages.play_instance('Survival')
+
+    task = pages.direct_launch_task
+    qtbot.waitUntil(task.progress_dialog.isVisible, timeout=5000)
+    qtbot.waitUntil(task.progress_dialog.offline_prompt.isVisible, timeout=5000)
+    qtbot.mouseClick(task.progress_dialog.cancel_launch_button, Qt.MouseButton.LeftButton)
+
+    qtbot.waitUntil(lambda: pages.direct_launch_task is None, timeout=5000)
+    assert subprocesses.calls == []
+    assert closing == []

@@ -132,6 +132,7 @@ class MainWindow(QMainWindow, MainWindowElements):
         self.CREATE_BACKUP_BUTTON.clicked.connect(self.create_backup)
         self.OPEN_PACKEDMC_DIRECTORY.clicked.connect(lambda: subprocess.Popen(f'explorer "{MAIN_DIRECTORY}"'))
         self.SHOW_CONSOLE_BUTTON.clicked.connect(self.show_console)
+        # TODO: Add a logout button to the settings page, which removes the access token and username
 
         self.PACKEDMC_VERSION.setText(f"PackedMC Version: {PACKEDMC_VERSION}")
 

@@ -5,8 +5,11 @@ import re
 import threading
 
 import requests.exceptions
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtWidgets import (
+    QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QPushButton, QVBoxLayout,
+)
 
 from .popups import AdvancedOptionsHandler
 
@@ -32,15 +35,107 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class _LaunchProgressDialog(QDialog):
+    def __init__(self, parent, on_offline_confirmation):
+        super().__init__(parent)
+        self._on_offline_confirmation = on_offline_confirmation
+        self._finished = False
+
+        self.setWindowTitle('Launching Minecraft')
+        self.setWindowFlags(
+            Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        self.setMinimumWidth(360)
+
+        self.status_label = QLabel('Preparing Minecraft...')
+        self.status_label.setWordWrap(True)
+        self.progress_bar = QProgressBar()
+
+        self.offline_prompt = QLabel('You are offline. Do you want to launch Minecraft offline? \nThis means you won\'t be able to play multiplayer until you restart the game.')
+        self.offline_prompt.setWordWrap(True)
+        self.offline_prompt.hide()
+        self.launch_offline_button = QPushButton('Launch offline')
+        self.cancel_launch_button = QPushButton('Cancel launch')
+        self.launch_offline_button.clicked.connect(lambda: self._respond_to_offline_confirmation(True))
+        self.cancel_launch_button.clicked.connect(lambda: self._respond_to_offline_confirmation(False))
+        self.launch_offline_button.hide()
+        self.cancel_launch_button.hide()
+
+        confirmation_buttons = QHBoxLayout()
+        confirmation_buttons.addWidget(self.launch_offline_button)
+        confirmation_buttons.addWidget(self.cancel_launch_button)
+
+        self.content_layout = QVBoxLayout(self)
+        self.content_layout.addWidget(self.status_label)
+        self.content_layout.addWidget(self.progress_bar)
+        self.content_layout.addWidget(self.offline_prompt)
+        self.content_layout.addLayout(confirmation_buttons)
+
+    def show_progress(self):
+        self.adjustSize()
+        parent_geometry = self.parentWidget().frameGeometry()
+        self.move(parent_geometry.center() - self.rect().center())
+        self.show()
+
+    def set_status(self, status):
+        self.status_label.setText(str(status))
+
+    def set_max_progress(self, maximum):
+        self.progress_bar.setMaximum(max(0, int(maximum)))
+
+    def set_progress(self, progress):
+        self.progress_bar.setValue(int(progress))
+
+    def request_offline_confirmation(self):
+        self.status_label.hide()
+        self.progress_bar.hide()
+        self.content_layout.removeWidget(self.status_label)
+        self.content_layout.removeWidget(self.progress_bar)
+        self.offline_prompt.show()
+        self.launch_offline_button.show()
+        self.cancel_launch_button.show()
+        self.adjustSize()
+
+    def _respond_to_offline_confirmation(self, confirmed):
+        self.launch_offline_button.hide()
+        self.cancel_launch_button.hide()
+        self.offline_prompt.hide()
+        self._on_offline_confirmation(confirmed)
+
+    def finish(self):
+        self._finished = True
+        self.close()
+
+    def closeEvent(self, event):
+        if not self._finished:
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+
 class _DirectLaunchTask(QObject):
-    finished = pyqtSignal(object)
+    finished = pyqtSignal(object, bool)
+    status_changed = pyqtSignal(object)
+    maximum_changed = pyqtSignal(object)
+    progress_changed = pyqtSignal(object)
+    offline_confirmation_requested = pyqtSignal()
 
     def __init__(self, parent, on_finished):
         super().__init__(parent)
         self._on_finished = on_finished
+        self._offline_confirmation_event = threading.Event()
+        self._offline_confirmation_result = False
+        self.progress_dialog = _LaunchProgressDialog(parent, self._resolve_offline_confirmation)
+        self.status_changed.connect(self.progress_dialog.set_status)
+        self.maximum_changed.connect(self.progress_dialog.set_max_progress)
+        self.progress_changed.connect(self.progress_dialog.set_progress)
+        self.offline_confirmation_requested.connect(self.progress_dialog.request_offline_confirmation)
         self.finished.connect(self._finish)
 
     def start(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        self.progress_dialog.show_progress()
         threading.Thread(
             target=self._launch,
             args=(instance_name, actual_instance_data),
@@ -49,22 +144,41 @@ class _DirectLaunchTask(QObject):
         ).start()
 
     def _launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        error = None
+        launched = False
         try:
             logger.info("Authenticating your account")
             account = get_account()
             logger.info(f"Starting instance: {instance_name}")
-            # TODO: Show a progress bar while launching the game (via a callback function)
-            launch_instance(actual_instance_data, account)
-            error = None
+            process = launch_instance(
+                actual_instance_data,
+                account,
+                confirm_offline_launch_function=self._confirm_offline_launch,
+                installation_status_function=self.status_changed.emit,
+                installation_max_progress_function=self.maximum_changed.emit,
+                installation_progress_function=self.progress_changed.emit,
+            )
+            launched = process != 0
         except Exception as e:
             if not isinstance(e, (AccountNotOwnMinecraft, AuthError)):
                 logger.error('Could not launch the game', exc_info=e)
             error = e
 
-        self.finished.emit(error)
+        self.finished.emit(error, launched)
 
-    def _finish(self, error: Exception | None):
-        self._on_finished(error)
+    def _confirm_offline_launch(self):
+        self._offline_confirmation_event.clear()
+        self.offline_confirmation_requested.emit()
+        self._offline_confirmation_event.wait()
+        return self._offline_confirmation_result
+
+    def _resolve_offline_confirmation(self, confirmed):
+        self._offline_confirmation_result = confirmed
+        self._offline_confirmation_event.set()
+
+    def _finish(self, error: Exception | None, launched: bool):
+        self.progress_dialog.finish()
+        self._on_finished(error, launched)
         self.deleteLater()
 
 
@@ -209,10 +323,13 @@ class InstancePageClass:
         self.direct_launch_task = _DirectLaunchTask(self.parent, self._direct_launch_finished)
         self.direct_launch_task.start(instance_name, actual_instance_data)
 
-    def _direct_launch_finished(self, error: Exception | None):
+    def _direct_launch_finished(self, error: Exception | None, launched: bool):
         self.direct_launch_task = None
 
         if error is None:
+            if not launched:
+                logger.info("Launch canceled by the user.")
+                return
             logger.info("Successfully started Minecraft")
             self._close_packedmc_if_selected()
             return
