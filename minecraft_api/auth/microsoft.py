@@ -9,7 +9,27 @@ from .token_cache import build_token_cache
 
 logger = logging.getLogger(__name__)
 
-_app = msal.PublicClientApplication(CLIENT_ID, authority=AUTHORITY, token_cache=build_token_cache())
+_app: msal.PublicClientApplication | None = None
+
+
+def _get_app() -> msal.PublicClientApplication:
+    """
+    Checks if the app is already initialized, and if not tries to initialize it.
+    Raises AuthNetworkError if it can't connect to the services.
+    """
+    global _app
+    if _app is None:
+        try:
+            _app = msal.PublicClientApplication(CLIENT_ID, authority=AUTHORITY, token_cache=build_token_cache())
+            logger.info("Initialized Microsoft authentication app.")
+        except requests.RequestException or OSError as e:
+            raise AuthNetworkError(f"Could not reach Microsoft authentication: {e}") from e
+        except ValueError as e:
+            # MSAL wraps authority discovery connection failures in this ValueError.
+            if "unable to get authority configuration" in str(e).lower():
+                raise AuthNetworkError(f"Could not reach Microsoft authentication: {e}") from e
+            raise
+    return _app
 
 
 def _is_network_error(*messages: str | None) -> bool:
@@ -32,10 +52,11 @@ def get_microsoft_token(timeout: int = 300) -> str:
     Returns a Microsoft access token. Uses the cache/refresh token silently and only opens
     the system browser (with a local redirect server handled by MSAL) when that is not possible.
     """
-    accounts = _app.get_accounts()
+    app = _get_app()
+    accounts = app.get_accounts()
     if accounts:
         try:
-            result = _app.acquire_token_silent(SCOPES, account=accounts[0])
+            result = app.acquire_token_silent(SCOPES, account=accounts[0])
         except requests.RequestException as e:
             raise AuthNetworkError(f"Could not reach Microsoft authentication: {e}") from e
         if result and "access_token" in result:
@@ -45,7 +66,7 @@ def get_microsoft_token(timeout: int = 300) -> str:
         logger.info("Silent login failed, asking the user to log in again.")
 
     try:
-        result = _app.acquire_token_interactive(SCOPES, prompt="select_account", timeout=timeout)
+        result = app.acquire_token_interactive(SCOPES, prompt="select_account", timeout=timeout)
     except requests.RequestException as e:
         raise AuthNetworkError(f"Could not reach Microsoft authentication: {e}") from e
     if "access_token" not in result:
@@ -56,5 +77,6 @@ def get_microsoft_token(timeout: int = 300) -> str:
 
 
 def logout():
-    for account in _app.get_accounts():
-        _app.remove_account(account)
+    app = _get_app()
+    for account in app.get_accounts():
+        app.remove_account(account)

@@ -54,6 +54,22 @@ def test_without_an_account_the_user_is_asked_to_choose_one(microsoft_app):
     assert microsoft_app.calls == [('interactive', {'scopes': SCOPES, 'prompt': 'select_account', 'timeout': 12})]
 
 
+@pytest.mark.parametrize('error', [
+    requests.ConnectionError('offline'),
+    ValueError('Unable to get authority configuration because discovery is unavailable'),
+])
+def test_offline_authority_discovery_raises_auth_network_error(monkeypatch, error):
+    monkeypatch.setattr(microsoft, '_app', None)
+
+    def fail_to_create_app(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(microsoft.msal, 'PublicClientApplication', fail_to_create_app)
+
+    with pytest.raises(microsoft.AuthNetworkError, match='Could not reach Microsoft authentication'):
+        microsoft.get_microsoft_token()
+
+
 @pytest.mark.parametrize('result, message', [
     ({'error': 'access_denied', 'error_description': 'The user said no.'}, 'The user said no.'),
     ({'error': 'access_denied'}, 'access_denied'),
