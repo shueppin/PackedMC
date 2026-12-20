@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QApplication, QRadioButton
 
 import interface
 from interface import MainWindow
+from utils import packedmc_version
 
 from . import fake_file_paths as paths
 from .helpers import (
@@ -63,9 +64,14 @@ def test_start_with_existing_data_does_not_create_another_instance(make_main_win
     (['v1.1.10', 'v1.1.2', 'v1.1.11'], 'PackedMC Version: v1.1.11'),
     (['v0.1', 'dev'], 'PackedMC Version: dev'),
 ])
-def test_version_label(make_main_window, history, expected):
+def test_version_label(make_main_window, history, expected, monkeypatch):
+    monkeypatch.setattr(packedmc_version, 'PACKEDMC_VERSION', 'unknown')
     if history is not None:
         write_json(paths.VERSION_HISTORY, history)
+
+    packedmc_version.determine_actual_packedmc_version()
+    monkeypatch.setattr(interface, 'PACKEDMC_VERSION', packedmc_version.PACKEDMC_VERSION)
+
     assert make_main_window().PACKEDMC_VERSION.text() == expected
 
 
@@ -171,6 +177,15 @@ def test_close_packedmc_setting_is_saved(main_window):
 
     main_window.CLOSE_PACKEDMC_BUTTON.click()
     assert read_data_file()['settings']['close_packedmc'] is before
+
+
+def test_minecraft_launch_type_setting_is_saved(main_window):
+    assert main_window.MINECRAFT_LAUNCH_TYPE_SELECTION.currentIndex() == 0
+
+    main_window.MINECRAFT_LAUNCH_TYPE_SELECTION.setCurrentIndex(1)
+
+    assert main_window.data.settings.launch_minecraft_direct is False
+    assert read_data_file()['settings']['launch_minecraft_direct'] is False
 
 
 def test_choosing_a_theme_applies_and_saves_it(main_window, stylesheet_calls):

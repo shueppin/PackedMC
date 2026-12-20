@@ -57,3 +57,4 @@ class MainWindowElements:
     PACKEDMC_VERSION: QLabel
     OPEN_PACKEDMC_DIRECTORY: QPushButton
     SHOW_MODS_POPUP: QCheckBox
+    MINECRAFT_LAUNCH_TYPE_SELECTION: QComboBox

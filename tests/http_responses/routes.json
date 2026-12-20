@@ -118,5 +118,9 @@
   {
     "url": "https://edge.forgecdn.net/files/5953/701/jei-1.21.4-fabric-19.0.0.jar",
     "text": "jei 19.0.0 for 1.21.4 fabric"
+  },
+  {
+    "url": "https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration",
+    "file": "microsoft_openid_configuration.json"
   }
 ]

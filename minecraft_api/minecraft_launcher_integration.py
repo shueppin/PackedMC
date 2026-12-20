@@ -6,8 +6,8 @@ import shutil
 import subprocess
 
 from utils.file_paths import PACKEDMC_MINECRAFT_DATA_DIRECTORY, VERSIONS_DIRECTORY, MINECRAFT_LAUNCHER_PROFILES_PATH, ICONS_FILE_PATH, PACKEDMC_OPTIONS_FILES_DIRECTORY, MINECRAFT_DIRECTORY
-from minecraft_api.minecraft import ALL_RELEASE_VERSIONS
-from minecraft_api.fabric import install_version
+from minecraft_api.minecraft import LATEST_RELEASE
+from minecraft_api.fabric import install_fabric_version, find_installed_fabric_version
 
 # Import the MainWindow for Type Checking
 from typing import TYPE_CHECKING
@@ -27,12 +27,21 @@ DEFAULT_MAX_HEAP_SIZE = 2
 DEFAULT_OTHER_JVM_ARGS = "-XX:+UseCompactObjectHeaders -XX:+AlwaysPreTouch -XX:+UseStringDeduplication -XX:+UseZGC"
 
 
+class ProfilesFileNotFoundError(Exception):
+    """Raised when the Minecraft Launcher profiles file is not found."""
+
+
+class LauncherNotFoundError(Exception):
+    """Raised when the Minecraft Launcher executable is not found."""
+
+
 def start_official_launcher():
     # Launch the official Launcher from the Microsoft Store
     try:
         subprocess.run(rf'explorer.exe shell:AppsFolder\{MINECRAFT_LAUNCHER_APP}', shell=True)
     except FileNotFoundError:
         logger.error("Could not find the Minecraft Launcher executable.")
+        raise LauncherNotFoundError("Could not find the Minecraft Launcher executable.")
 
 
 def save_options_file_of_last_used_instance(last_played_instance_name: str, last_played_instance_data: SingleInstanceData, default_instance_name: str):
@@ -53,7 +62,7 @@ def save_options_file_of_last_used_instance(last_played_instance_name: str, last
 
         try:
             shutil.copy2(minecraft_options_file_path, output_file_path)
-            logger.info(f'Stored previous options file from "{minecraft_options_file_path}" under "{output_file_path}"')
+            logger.info(f'Stored previous (official launcher) options file from "{minecraft_options_file_path}" under "{output_file_path}"')
         except FileNotFoundError:
             logger.warning(f'Options file not found at {minecraft_options_file_path}')
 
@@ -107,17 +116,11 @@ def load_options_file_from_packedmc(instance_name: str, actual_instance_data: Si
             logger.info("No default instance options file found.")
 
 
-def _return_fabric_version_keys(name):
-    # This returns the fabric version keys, so they can be sorted, and are not compared as strings.
-    parts = name.split('-')  # ['fabric', 'loader', '0.16.10', '1.21.4']
-    return tuple(int(p) for p in parts[2].split('.') if p.isdigit())
-
-
 def write_instance_data_to_profiles_file(instance_name: str, actual_instance_data: SingleInstanceData):
     # Modify the launcher profiles file
     if not os.path.exists(MINECRAFT_LAUNCHER_PROFILES_PATH):
-        logger.error("Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.")
-        return
+        logger.error(f'Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.')
+        raise ProfilesFileNotFoundError("Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.")
 
     with open(MINECRAFT_LAUNCHER_PROFILES_PATH, 'r') as f:
         profile_data = json.load(f)
@@ -132,16 +135,17 @@ def write_instance_data_to_profiles_file(instance_name: str, actual_instance_dat
     version_id = actual_instance_data.version
 
     if version_id == "latest":
-        version_id = ALL_RELEASE_VERSIONS[0]
+        version_id = LATEST_RELEASE
 
     # Replace the version id for special types like fabric or forge
     if actual_instance_data.type == "Fabric":
-        # Get all the fabric version names for the selected Minecraft version
-        fabric_names = [version_name for version_name in os.listdir(VERSIONS_DIRECTORY) if version_name.startswith('fabric-loader') and version_name.split('-')[-1] == version_id]
-        if fabric_names:
-            version_id = max(fabric_names, key=_return_fabric_version_keys)
+        # Find the installed fabric version for this minecraft version, or install it.
+        fabric_version_id = find_installed_fabric_version(version_id)
+
+        if fabric_version_id:
+            version_id = fabric_version_id
         else:  # No fabric version was found for this Minecraft version. Then it is installed.
-            version_id = install_version(VERSIONS_DIRECTORY, minecraft_version=version_id)
+            version_id = install_fabric_version(minecraft_version=version_id)
             logger.info(f'Installed fabric "{version_id}"')
 
     # Set the java args

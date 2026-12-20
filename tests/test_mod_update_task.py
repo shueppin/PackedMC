@@ -41,6 +41,7 @@ def window(make_main_window):
             'Old Mod': make_mod_dict('https://modrinth.com/mod/old-mod', loaders=['Fabric']),
         },
         last_played_instance='Latest Release',
+        settings={'launch_minecraft_direct': False, 'last_time_launched_directly': False},
     ))
 
 

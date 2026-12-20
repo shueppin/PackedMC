@@ -12,6 +12,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from utils.file_paths import UPDATER_FILE_PATH, ICONS_FILE_PATH
+from utils.packedmc_version import determine_actual_packedmc_version
 
 
 # TODO: Change the whole mods file system, to have less duplicate files
@@ -19,6 +20,7 @@ from utils.file_paths import UPDATER_FILE_PATH, ICONS_FILE_PATH
 # TODO: Add modpack support
 # TODO: Add Forge support
 # TODO: Download and enable mod dependencies after showing a popup
+# TODO: Allow to repair the java runtime (by uninstalling it and downloading it again on next launch)
 # TODO: Add skin renderer
 
 
@@ -61,6 +63,13 @@ def excepthook(exc_type, exc_value, exc_tb):
 
 
 sys.excepthook = excepthook
+
+
+'''
+Determine the actual PackedMC version (and store it in PACKEDMC_VERSION in utils.packedmc_version)
+This needs to run before the updater, so there can't be a version mismatch if the updater were to run extremely fast
+'''
+determine_actual_packedmc_version()
 
 
 '''

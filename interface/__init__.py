@@ -3,7 +3,6 @@ import os
 import threading
 import shutil
 from datetime import datetime
-import json
 import subprocess
 
 from PyQt6 import uic
@@ -23,6 +22,7 @@ from pyqt_utils.animation import animate_transition, AnimationScrollDirection
 from utils.mod_files_handler import update_mod_files
 from utils.data_file_helper import DEFAULT_INSTANCE_NAME, Data
 from utils.file_paths import INTERFACE_FILE_PATH, CUSTOM_STYLESHEET_FILE_PATH, DATA_FILE_PATH, PACKEDMC_OPTIONS_FILES_DIRECTORY, BACKUP_DIRECTORY, VERSION_HISTORY, MAIN_DIRECTORY
+from utils.packedmc_version import PACKEDMC_VERSION
 from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
 
@@ -115,17 +115,6 @@ class MainWindow(QMainWindow, MainWindowElements):
             self.data.last_played_instance = DEFAULT_INSTANCE_NAME
             self.data.save()
 
-        # Load the actual version for the label
-        if VERSION_HISTORY.exists():
-            with open(VERSION_HISTORY, 'r') as f:
-                all_packedmc_versions = json.load(f)
-                if "dev" in all_packedmc_versions:
-                    packedmc_version = "dev"
-                else:
-                    packedmc_version = max(all_packedmc_versions, key=lambda version: tuple(int(part) for part in version[1:].split('.')))
-        else:
-            packedmc_version = "unknown"
-
         # Buttons for settings page
         self._create_color_buttons()
         self.SWITCH_SECONDARY_COLOR.setChecked(self.data.settings.invert_secondary)
@@ -143,8 +132,10 @@ class MainWindow(QMainWindow, MainWindowElements):
         self.CREATE_BACKUP_BUTTON.clicked.connect(self.create_backup)
         self.OPEN_PACKEDMC_DIRECTORY.clicked.connect(lambda: subprocess.Popen(f'explorer "{MAIN_DIRECTORY}"'))
         self.SHOW_CONSOLE_BUTTON.clicked.connect(self.show_console)
+        self.MINECRAFT_LAUNCH_TYPE_SELECTION.currentIndexChanged.connect(self.changed_minecraft_launch_type)
+        # TODO: Add a logout button to the settings page, which removes the access token and username
 
-        self.PACKEDMC_VERSION.setText(f"PackedMC Version: {packedmc_version}")
+        self.PACKEDMC_VERSION.setText(f"PackedMC Version: {PACKEDMC_VERSION}")
 
         # Show the initial page instantly and refresh whole window again
         self.show_page(0, show_instantly=True)
@@ -262,6 +253,7 @@ class MainWindow(QMainWindow, MainWindowElements):
         elif page_index == 4:  # Settings page
             self._display_available_data_backups()
             self._update_show_console_button()
+            self.MINECRAFT_LAUNCH_TYPE_SELECTION.setCurrentIndex(0 if self.data.settings.launch_minecraft_direct else 1)
 
     '''
     Settings Page
@@ -375,6 +367,16 @@ class MainWindow(QMainWindow, MainWindowElements):
                 f.write(new_content)
 
             self._update_show_console_button()
+
+    def changed_minecraft_launch_type(self, index: int):
+        if index == 0:
+            self.data.settings.launch_minecraft_direct = True
+        elif index == 1:
+            self.data.settings.launch_minecraft_direct = False
+        else:
+            logger.warning(f"Unknown index for minecraft launch type selection: {index}")
+            return
+        self.data.save()
 
     '''
     General functions

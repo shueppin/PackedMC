@@ -2,9 +2,14 @@ import logging
 import psutil
 import os
 import re
+import threading
 
 import requests.exceptions
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtWidgets import (
+    QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QPushButton, QVBoxLayout,
+)
 
 from .popups import AdvancedOptionsHandler
 
@@ -13,9 +18,12 @@ from pyqt_utils.animation import AnimationScrollDirection
 from utils.mod_files_handler import ModUpdateTask, ModUpdateResult, move_mods_from_packedmc_to_minecraft
 from utils.data_file_helper import Data, AdvancedArgumentsData, SingleInstanceData, DEFAULT_INSTANCE_NAME
 from utils.file_paths import MINECRAFT_DIRECTORY, is_subdir_of_user_home, PACKEDMC_OPTIONS_FILES_DIRECTORY
-from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher
+from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher, ProfilesFileNotFoundError, LauncherNotFoundError
 from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS, get_installed_versions, LATEST_RELEASE
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
+from minecraft_api.auth import get_account, AuthError, AccountNotOwnMinecraft
+from minecraft_api.launch import launch_instance, save_options_file_direct
+from minecraft_api.launch.install import UnableToInstallVersion
 from minecraft_api.fabric import VersionException
 
 # Import the MainWindow for Type Checking
@@ -25,6 +33,153 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+
+class _LaunchProgressDialog(QDialog):
+    def __init__(self, parent, on_offline_confirmation):
+        super().__init__(parent)
+        self._on_offline_confirmation = on_offline_confirmation
+        self._finished = False
+
+        self.setWindowTitle('Launching Minecraft')
+        self.setWindowFlags(
+            Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        self.setMinimumWidth(360)
+
+        self.status_label = QLabel('Preparing Minecraft...')
+        self.status_label.setWordWrap(True)
+        self.progress_bar = QProgressBar()
+
+        self.offline_prompt = QLabel('You are offline. Do you want to launch Minecraft offline? \nThis means you won\'t be able to play multiplayer until you restart the game.')
+        self.offline_prompt.setWordWrap(True)
+        self.offline_prompt.hide()
+        self.launch_offline_button = QPushButton('Launch offline')
+        self.cancel_launch_button = QPushButton('Cancel launch')
+        self.launch_offline_button.clicked.connect(lambda: self._respond_to_offline_confirmation(True))
+        self.cancel_launch_button.clicked.connect(lambda: self._respond_to_offline_confirmation(False))
+        self.launch_offline_button.hide()
+        self.cancel_launch_button.hide()
+
+        confirmation_buttons = QHBoxLayout()
+        confirmation_buttons.addWidget(self.launch_offline_button)
+        confirmation_buttons.addWidget(self.cancel_launch_button)
+
+        self.content_layout = QVBoxLayout(self)
+        self.content_layout.addWidget(self.status_label)
+        self.content_layout.addWidget(self.progress_bar)
+        self.content_layout.addWidget(self.offline_prompt)
+        self.content_layout.addLayout(confirmation_buttons)
+
+    def show_progress(self):
+        self.adjustSize()
+        parent_geometry = self.parentWidget().frameGeometry()
+        self.move(parent_geometry.center() - self.rect().center())
+        self.show()
+
+    def set_status(self, status):
+        self.status_label.setText(str(status))
+
+    def set_max_progress(self, maximum):
+        self.progress_bar.setMaximum(max(0, int(maximum)))
+
+    def set_progress(self, progress):
+        self.progress_bar.setValue(int(progress))
+
+    def request_offline_confirmation(self):
+        self.status_label.hide()
+        self.progress_bar.hide()
+        self.content_layout.removeWidget(self.status_label)
+        self.content_layout.removeWidget(self.progress_bar)
+        self.offline_prompt.show()
+        self.launch_offline_button.show()
+        self.cancel_launch_button.show()
+        self.adjustSize()
+
+    def _respond_to_offline_confirmation(self, confirmed):
+        self.launch_offline_button.hide()
+        self.cancel_launch_button.hide()
+        self.offline_prompt.hide()
+        self._on_offline_confirmation(confirmed)
+
+    def finish(self):
+        self._finished = True
+        self.close()
+
+    def closeEvent(self, event):
+        if not self._finished:
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+
+class _DirectLaunchTask(QObject):
+    finished = pyqtSignal(object, bool)
+    status_changed = pyqtSignal(object)
+    maximum_changed = pyqtSignal(object)
+    progress_changed = pyqtSignal(object)
+    offline_confirmation_requested = pyqtSignal()
+
+    def __init__(self, parent, on_finished):
+        super().__init__(parent)
+        self._on_finished = on_finished
+        self._offline_confirmation_event = threading.Event()
+        self._offline_confirmation_result = False
+        self.progress_dialog = _LaunchProgressDialog(parent, self._resolve_offline_confirmation)
+        self.status_changed.connect(self.progress_dialog.set_status)
+        self.maximum_changed.connect(self.progress_dialog.set_max_progress)
+        self.progress_changed.connect(self.progress_dialog.set_progress)
+        self.offline_confirmation_requested.connect(self.progress_dialog.request_offline_confirmation)
+        self.finished.connect(self._finish)
+
+    def start(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        self.progress_dialog.show_progress()
+        threading.Thread(
+            target=self._launch,
+            args=(instance_name, actual_instance_data),
+            name=f'launch-{instance_name}',
+            daemon=True,
+        ).start()
+
+    def _launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        error = None
+        launched = False
+        try:
+            logger.info("Authenticating your account")
+            account = get_account()
+            logger.info(f"Starting instance: {instance_name}")
+            process = launch_instance(
+                actual_instance_data,
+                account,
+                confirm_offline_launch_function=self._confirm_offline_launch,
+                installation_status_function=self.status_changed.emit,
+                installation_max_progress_function=self.maximum_changed.emit,
+                installation_progress_function=self.progress_changed.emit,
+            )
+            launched = process != 0
+        except Exception as e:
+            if not isinstance(e, (AccountNotOwnMinecraft, AuthError)):
+                logger.error('Could not launch the game', exc_info=e)
+            error = e
+
+        self.finished.emit(error, launched)
+
+    def _confirm_offline_launch(self):
+        self._offline_confirmation_event.clear()
+        self.offline_confirmation_requested.emit()
+        self._offline_confirmation_event.wait()
+        return self._offline_confirmation_result
+
+    def _resolve_offline_confirmation(self, confirmed):
+        self._offline_confirmation_result = confirmed
+        self._offline_confirmation_event.set()
+
+    def _finish(self, error: Exception | None, launched: bool):
+        self.progress_dialog.finish()
+        self._on_finished(error, launched)
+        self.deleteLater()
 
 
 def _cleanup_name(instance_name: str) -> str:
@@ -40,6 +195,7 @@ class InstancePageClass:
         # Create intern variables
         self.selected_instance_name = ''
         self.mod_update_task: ModUpdateTask | None = None  # The running mod download after pressing play (the reference keeps it alive)
+        self.direct_launch_task: _DirectLaunchTask | None = None
 
         # Create the advanced options popup
         self.advanced_options_popup_handler = AdvancedOptionsHandler(parent)
@@ -61,16 +217,20 @@ class InstancePageClass:
         if self.mod_update_task is not None:
             QMessageBox.information(self.parent, 'Download in progress', 'PackedMC is still downloading the mods of an instance. \nPlease wait until the download is finished.')
             return
+        if self.direct_launch_task is not None:
+            QMessageBox.information(self.parent, 'Launch in progress', 'PackedMC is still preparing the game. \nPlease wait until the launch is finished.')
+            return
 
         instance_name = _cleanup_name(instance_name)  # This is to remove ★ from the favourites
 
         actual_instance_data = self.data.instances[instance_name]
 
-        # Check if the Minecraft Launcher is already running
-        for proc in psutil.process_iter(['name', 'exe']):
-            if proc.info['name'] and "Minecraft" in proc.info['name']:
-                QMessageBox.warning(self.parent, 'Could not play', f'Found "{proc.info['name']}" running. Please close the Minecraft Launcher and the open Minecraft Instances. \nOtherwise PackedMC can not launch the game correctly. \nIf you are unable to close the Launcher normally, try closing it via the Task Manager.')
-                return
+        # Check if the Minecraft Launcher is already running (only relevant for the official launcher)
+        if not self.data.settings.launch_minecraft_direct:
+            for proc in psutil.process_iter(['name', 'exe']):
+                if proc.info['name'] and "Minecraft" in proc.info['name']:
+                    QMessageBox.warning(self.parent, 'Could not play', f'Found "{proc.info['name']}" running. Please close the Minecraft Launcher and the open Minecraft Instances. \nOtherwise PackedMC can not launch the game correctly. \nIf you are unable to close the Launcher normally, try closing it via the Task Manager.')
+                    return
 
         # Check if the minecraft directory is valid
         minecraft_directory = self.data.instances[instance_name].minecraft_directory
@@ -78,17 +238,29 @@ class InstancePageClass:
             QMessageBox.warning(self.parent, 'Could not play', f'A correct Minecraft directory could not be found. \nPlease use a directory that exists and is inside your home folder.')
             return
 
-        # Save the actual options file from the minecraft directory
+        # Save the actual options file from the minecraft directory. If needed: get the last one from the official launcher.
         last_played_instance = self.data.last_played_instance
-        save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
+        if self.data.settings.last_time_launched_directly:
+            save_options_file_direct(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
+        else:
+            save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
 
         # Load the instance file from packedmc for the selected instance
         load_options_file_from_packedmc(instance_name, actual_instance_data, self.get_default_instance_name())
 
         # Set the last played instance
         self.data.last_played_instance = instance_name
+        self.data.settings.last_time_launched_directly = self.data.settings.launch_minecraft_direct
         self.data.save()
 
+        # Start the game, either directly or through the official launcher
+        if self.data.settings.launch_minecraft_direct:
+            # The mods have to be in place before the game starts
+            self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=True)
+        else:
+            self._launch_official(instance_name, actual_instance_data, minecraft_directory)
+
+    def _launch_official(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str):
         # Create a profile in the official Minecraft Launcher with the correct data and then start it
         try:
             write_instance_data_to_profiles_file(instance_name, actual_instance_data)
@@ -100,23 +272,39 @@ class InstancePageClass:
             logger.warning(f'Could not download Fabric. Maybe you are offline?')
             QMessageBox.warning(self.parent, 'Could not install Fabric', f'Could not download Fabric. Maybe you are offline?')
             return
-
-        start_official_launcher()
-
-        if actual_instance_data.type != 'Release' and actual_instance_data.type != 'Snapshot':
-            # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
-            # The values are stored now, because the instance can be edited while the mods are downloading.
-            instance_type, instance_version = actual_instance_data.type, actual_instance_data.version
-            self.mod_update_task = ModUpdateTask(
-                self.parent, instance_name, actual_instance_data.mods, instance_version, instance_type,
-                on_finished=lambda result: self._finish_playing(instance_name, instance_type, instance_version, minecraft_directory, result)
-            )
-            self.mod_update_task.start()
+        except ProfilesFileNotFoundError:
+            QMessageBox.warning(self.parent, 'Could not find profiles file', f'Could not find the Minecraft Launcher profiles file. \nProbably has the Minecraft Launcher never been started or is not even installed. \nConsider launching directly through PackedMC instead of the official launcher.')
             return
 
-        self._close_packedmc_if_selected()
+        try:
+            start_official_launcher()
+        except LauncherNotFoundError:
+            QMessageBox.warning(self.parent, 'Could not find Minecraft Launcher', f'Could not find the Minecraft Launcher executable. \nProbably is the Minecraft Launcher not installed. \nConsider launching directly through PackedMC instead of the official launcher.')
+            return
 
-    def _finish_playing(self, instance_name: str, instance_type: str, instance_version: str, minecraft_directory: str, result: ModUpdateResult):
+        self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=False)
+
+    def _update_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, direct_launch: bool):
+        """
+        This function calls workers and updates the mods (if there are any). _finish_setup_for_playing is called when the mods are downloaded.
+        """
+        if actual_instance_data.type in ('Release', 'Snapshot'):
+            if direct_launch:
+                self._start_direct_launch(instance_name, actual_instance_data)
+            else:
+                # This means it is run through the official launcher
+                self._close_packedmc_if_selected()
+            return
+
+        # Update and download the mods in the background. When this is finished, the rest of the work is done in "_finish_playing".
+        # The values are stored now (using the task), because the instance can be edited while the mods are downloading.
+        self.mod_update_task = ModUpdateTask(
+            self.parent, instance_name, actual_instance_data.mods, actual_instance_data.version, actual_instance_data.type,
+            on_finished=lambda result: self._final_setup_for_playing_with_mods(instance_name, actual_instance_data, minecraft_directory, result, direct_launch)
+        )
+        self.mod_update_task.start()
+
+    def _final_setup_for_playing_with_mods(self, instance_name: str, actual_instance_data: SingleInstanceData, minecraft_directory: str, result: ModUpdateResult, direct_launch: bool):
         """ This is called when the mods are downloaded after pressing play. """
         self.mod_update_task = None
 
@@ -124,8 +312,38 @@ class InstancePageClass:
         move_mods_from_packedmc_to_minecraft(instance_name, minecraft_directory)
 
         if self.data.settings.show_mods_popup:
-            self._show_mod_update_problems(instance_type, instance_version, result)
-        self._close_packedmc_if_selected()
+            self._show_mod_update_problems(actual_instance_data.type, actual_instance_data.version, result)
+
+        if direct_launch:
+            self._start_direct_launch(instance_name, actual_instance_data)
+        else:
+            # This means it is run through the official launcher
+            self._close_packedmc_if_selected()
+
+    def _start_direct_launch(self, instance_name: str, actual_instance_data: SingleInstanceData):
+        # This does not need to close PackedMC, because _direct_launch_finished is called after the game is launched, which closes PackedMC if the setting is selected.
+        self.direct_launch_task = _DirectLaunchTask(self.parent, self._direct_launch_finished)
+        self.direct_launch_task.start(instance_name, actual_instance_data)
+
+    def _direct_launch_finished(self, error: Exception | None, launched: bool):
+        self.direct_launch_task = None
+
+        if error is None:
+            if not launched:
+                logger.info("Launch canceled by the user.")
+                return
+            logger.info("Successfully started Minecraft")
+            self._close_packedmc_if_selected()
+            return
+
+        if isinstance(error, AccountNotOwnMinecraft):
+            QMessageBox.warning(self.parent, 'Could not play', 'This Microsoft account does not own Minecraft Java Edition.')
+        elif isinstance(error, AuthError):
+            QMessageBox.warning(self.parent, 'Could not play', str(error))
+        elif isinstance(error, UnableToInstallVersion):
+            QMessageBox.warning(self.parent, 'Could not play', 'Could not install the selected Minecraft version. Please check your internet connection and try again.')
+        elif error is not None:
+            QMessageBox.warning(self.parent, 'Could not play', f'Launching failed: {error}')
 
     def _show_mod_update_problems(self, instance_type: str, instance_version: str, result: ModUpdateResult):
         if not result.has_problems:
@@ -232,7 +450,6 @@ class InstancePageClass:
             parent.USE_STANDARD_OPTIONS.setEnabled(True)
 
         # Display the mods in their correct state
-        # TODO: Check which mods are available for this version and which aren't and mark them. Then update the mod data for the ones that aren't.
         mod_display_data = []
         for mod_name in sorted(self.data.mods.keys()):
             if instance_data.type in self.data.mods[mod_name].loaders:

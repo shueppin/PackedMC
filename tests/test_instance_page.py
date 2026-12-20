@@ -36,6 +36,7 @@ def window(make_main_window):
         },
         mods={'Fabric API': FABRIC_API, 'Sodium': SODIUM, 'JEI': JEI},
         last_played_instance=DEFAULT,
+        settings={'launch_minecraft_direct': False, 'last_time_launched_directly': False},
     ))
 
 
