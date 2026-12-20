@@ -132,6 +132,7 @@ class MainWindow(QMainWindow, MainWindowElements):
         self.CREATE_BACKUP_BUTTON.clicked.connect(self.create_backup)
         self.OPEN_PACKEDMC_DIRECTORY.clicked.connect(lambda: subprocess.Popen(f'explorer "{MAIN_DIRECTORY}"'))
         self.SHOW_CONSOLE_BUTTON.clicked.connect(self.show_console)
+        self.MINECRAFT_LAUNCH_TYPE_SELECTION.currentIndexChanged.connect(self.changed_minecraft_launch_type)
         # TODO: Add a logout button to the settings page, which removes the access token and username
 
         self.PACKEDMC_VERSION.setText(f"PackedMC Version: {PACKEDMC_VERSION}")
@@ -247,6 +248,7 @@ class MainWindow(QMainWindow, MainWindowElements):
         elif page_index == 4:  # Settings page
             self._display_available_data_backups()
             self._update_show_console_button()
+            self.MINECRAFT_LAUNCH_TYPE_SELECTION.setCurrentIndex(0 if self.data.settings.launch_minecraft_direct else 1)
 
     '''
     Settings Page
@@ -360,6 +362,16 @@ class MainWindow(QMainWindow, MainWindowElements):
                 f.write(new_content)
 
             self._update_show_console_button()
+
+    def changed_minecraft_launch_type(self, index: int):
+        if index == 0:
+            self.data.settings.launch_minecraft_direct = True
+        elif index == 1:
+            self.data.settings.launch_minecraft_direct = False
+        else:
+            logger.warning(f"Unknown index for minecraft launch type selection: {index}")
+            return
+        self.data.save()
 
     '''
     General functions

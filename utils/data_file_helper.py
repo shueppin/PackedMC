@@ -115,6 +115,8 @@ class SettingsData(_DataBase):
     scale: int = field(default=0)
     close_packedmc: bool = field(default=True)
     show_mods_popup: bool = field(default=True)
+    launch_minecraft_direct: bool = field(default=True)
+    last_time_launched_directly: bool = field(default=False)
 
     def ensure_correct_data(self):
         if '.xml' in self.theme:

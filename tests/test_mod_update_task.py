@@ -22,9 +22,6 @@ from utils.mod_files_handler import ModUpdateTask
 from . import fake_file_paths as paths
 from .helpers import directory_listing, make_data_file_contents, make_instance_dict, make_mod_dict, read_data_file, write_launcher_profiles
 
-# TODO: Remove when implemented toggle
-pytestmark = pytest.mark.usefixtures('official_launcher')  # The direct launch is tested in test_direct_launch.py
-
 SODIUM_LOOKUP_URL = 'https://api.modrinth.com/v2/project/sodium/version'
 FABRIC_API_FILE = 'fabric-api-0.115.0-1.21.4.jar'
 SODIUM_FILE = 'sodium-fabric-0.6.0-1.21.4.jar'
@@ -44,6 +41,7 @@ def window(make_main_window):
             'Old Mod': make_mod_dict('https://modrinth.com/mod/old-mod', loaders=['Fabric']),
         },
         last_played_instance='Latest Release',
+        settings={'launch_minecraft_direct': False, 'last_time_launched_directly': False},
     ))
 
 

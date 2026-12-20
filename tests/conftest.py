@@ -416,14 +416,6 @@ def game_library(monkeypatch):
     return recorder
 
 
-# TODO: Remove when implemented toggle
-@pytest.fixture
-def official_launcher(monkeypatch):
-    """ Play through the official Minecraft Launcher instead of the direct launch, which is the default. """
-    from interface import instance_page
-    monkeypatch.setattr(instance_page, 'PACKEDMC_DIRECT_LAUNCH', False)
-
-
 # ------------------------------------------------------------------------------------------------- main window
 @pytest.fixture
 def stylesheet_calls(monkeypatch):

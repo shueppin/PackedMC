@@ -179,6 +179,15 @@ def test_close_packedmc_setting_is_saved(main_window):
     assert read_data_file()['settings']['close_packedmc'] is before
 
 
+def test_minecraft_launch_type_setting_is_saved(main_window):
+    assert main_window.MINECRAFT_LAUNCH_TYPE_SELECTION.currentIndex() == 0
+
+    main_window.MINECRAFT_LAUNCH_TYPE_SELECTION.setCurrentIndex(1)
+
+    assert main_window.data.settings.launch_minecraft_direct is False
+    assert read_data_file()['settings']['launch_minecraft_direct'] is False
+
+
 def test_choosing_a_theme_applies_and_saves_it(main_window, stylesheet_calls):
     radio_buttons(main_window.STYLES_SELECTION_LIST)['Teal'].click()
 

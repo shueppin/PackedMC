@@ -25,6 +25,7 @@ def window(make_main_window):
         },
         mods={'Sodium': make_mod_dict('https://modrinth.com/mod/sodium', loaders=['Fabric'])},
         last_played_instance='Latest Release',
+        settings={'launch_minecraft_direct': True, 'last_time_launched_directly': True},
     ))
 
 
@@ -58,6 +59,7 @@ def test_playing_starts_the_game_without_the_official_launcher(window, pages, lo
     assert not paths.MINECRAFT_LAUNCHER_PROFILES_PATH.exists()
     assert (paths.PACKEDMC_OPTIONS_FILES_DIRECTORY / 'Latest Release.txt').read_text() == 'fov:90'
     assert read_data_file()['last_played_instance'] == 'Survival'
+    assert read_data_file()['settings']['last_time_launched_directly'] is True
     assert pages.direct_launch_task is None
     assert not dialogs.messages
 

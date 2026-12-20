@@ -14,7 +14,7 @@ def test_creating_data_without_a_file_creates_data_json_with_defaults():
     assert paths.DATA_FILE_PATH.exists()
     stored = read_json(paths.DATA_FILE_PATH)
     assert stored['instances'] == {} and stored['mods'] == {} and stored['tags'] == [] and stored['last_played_instance'] == ''
-    assert stored['settings'] == {'theme': 'green', 'invert_secondary': False, 'use_dark_theme': True, 'scale': 0, 'close_packedmc': True, 'show_mods_popup': True}
+    assert stored['settings'] == {'theme': 'green', 'invert_secondary': False, 'use_dark_theme': True, 'scale': 0, 'close_packedmc': True, 'show_mods_popup': True, 'launch_minecraft_direct': True, 'last_time_launched_directly': False}
     assert data.settings == SettingsData()
 
 
@@ -28,7 +28,7 @@ def test_existing_file_is_loaded_into_dataclasses():
         instances={'Survival': make_instance_dict(type='Fabric', version='1.21.4', mods={'Fabric API': ['https://x/y.jar', 'y.jar', 5]}, is_favourite=True)},
         mods={'Fabric API': make_mod_dict(url='https://modrinth.com/mod/fabric-api', loaders=['Fabric'], supported_versions=['1.21.4'], tags=['Library'])},
         tags=['Library'],
-        settings={'theme': 'blue', 'scale': 2, 'close_packedmc': False},
+        settings={'theme': 'blue', 'scale': 2, 'close_packedmc': False, 'launch_minecraft_direct': True, 'last_time_launched_directly': False},
     ))
 
     data = Data(paths.DATA_FILE_PATH)

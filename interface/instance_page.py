@@ -182,11 +182,6 @@ class _DirectLaunchTask(QObject):
         self.deleteLater()
 
 
-# Placeholder for a future setting: True = launch the game directly through PackedMC, False = use the official Minecraft Launcher
-# TODO: Remove this setting and make it a user option in the settings page, so that the user can choose whether to launch directly or through the official launcher.
-PACKEDMC_DIRECT_LAUNCH = True
-
-
 def _cleanup_name(instance_name: str) -> str:
     # Remove special characters (e.g. ★ or any disallowed by the explorer like \ or ?)
     return re.sub(r'[^A-Za-z0-9 _.-]', '', instance_name).strip()
@@ -231,7 +226,7 @@ class InstancePageClass:
         actual_instance_data = self.data.instances[instance_name]
 
         # Check if the Minecraft Launcher is already running (only relevant for the official launcher)
-        if not PACKEDMC_DIRECT_LAUNCH:
+        if not self.data.settings.launch_minecraft_direct:
             for proc in psutil.process_iter(['name', 'exe']):
                 if proc.info['name'] and "Minecraft" in proc.info['name']:
                     QMessageBox.warning(self.parent, 'Could not play', f'Found "{proc.info['name']}" running. Please close the Minecraft Launcher and the open Minecraft Instances. \nOtherwise PackedMC can not launch the game correctly. \nIf you are unable to close the Launcher normally, try closing it via the Task Manager.')
@@ -243,10 +238,9 @@ class InstancePageClass:
             QMessageBox.warning(self.parent, 'Could not play', f'A correct Minecraft directory could not be found. \nPlease use a directory that exists and is inside your home folder.')
             return
 
-        # Save the actual options file from the minecraft directory
+        # Save the actual options file from the minecraft directory. If needed: get the last one from the official launcher.
         last_played_instance = self.data.last_played_instance
-        if PACKEDMC_DIRECT_LAUNCH:
-            # TODO: Save what launch option was last used in the configuration file, and differentiate based on that.
+        if self.data.settings.last_time_launched_directly:
             save_options_file_direct(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
         else:
             save_options_file_of_last_used_instance(last_played_instance, self.data.instances[last_played_instance], self.get_default_instance_name())
@@ -256,10 +250,11 @@ class InstancePageClass:
 
         # Set the last played instance
         self.data.last_played_instance = instance_name
+        self.data.settings.last_time_launched_directly = self.data.settings.launch_minecraft_direct
         self.data.save()
 
         # Start the game, either directly or through the official launcher
-        if PACKEDMC_DIRECT_LAUNCH:
+        if self.data.settings.launch_minecraft_direct:
             # The mods have to be in place before the game starts
             self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=True)
         else:

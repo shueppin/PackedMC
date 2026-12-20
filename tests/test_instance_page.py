@@ -14,9 +14,6 @@ from .helpers import (
     read_data_file, read_launcher_profiles, write_launcher_profiles, write_text,
 )
 
-# TODO: Remove when implemented toggle
-pytestmark = pytest.mark.usefixtures('official_launcher')  # The direct launch is tested in test_direct_launch.py
-
 DEFAULT = 'Latest Release'
 OPTIONS_DIRECTORY = paths.PACKEDMC_OPTIONS_FILES_DIRECTORY
 MODS_DIRECTORY = paths.PACKEDMC_MINECRAFT_DATA_DIRECTORY / 'mods'
@@ -39,6 +36,7 @@ def window(make_main_window):
         },
         mods={'Fabric API': FABRIC_API, 'Sodium': SODIUM, 'JEI': JEI},
         last_played_instance=DEFAULT,
+        settings={'launch_minecraft_direct': False, 'last_time_launched_directly': False},
     ))
 
 
