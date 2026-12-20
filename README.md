@@ -1,7 +1,10 @@
 # PackedMC
 A fully Open Source GUI to manage Minecraft Instances and Mods.  
-It is written in Python 3.14 and uses a PyQT6 interface in combination with [qt-material](https://github.com/dunderlab/qt-material).
-When pressing "Play" inside PackedMC, it will start the official Minecraft Launcher and select a profile, so you can just press "play" inside the Launcher and start the correct version with the selected mods if available.
+PackedMC lets you choose how to start Minecraft: launch the game directly from PackedMC, or open the official Minecraft Launcher with the selected profile.  
+
+It is written in Python 3.14 and uses a PyQT6 interface in combination with [qt-material](https://github.com/dunderlab/qt-material).  
+The whole code is always open source, even on your computer.  
+Microsoft authentication is handled by [msal](https://github.com/AzureAD/microsoft-authentication-library-for-python). Authentication tokens and cached Minecraft profile data are protected with OS-backed encryption through [msal-extensions](https://github.com/AzureAD/microsoft-authentication-extensions-for-python). Both libraries are maintained by Microsoft.
 
 
 ## Features
@@ -10,13 +13,14 @@ When pressing "Play" inside PackedMC, it will start the official Minecraft Launc
 - Import your Minecraft instances from the standard Minecraft Launcher into PackedMC.  
 - Mods are automatically downloaded and updated.
 - Native support and automatic downloads for Minecraft Vanilla and Fabric.
-- Play using the standard Minecraft Launcher. No additional login required.
+- Choose in Settings whether to launch Minecraft directly from PackedMC or through the official Minecraft Launcher.
 - Automatic updates of PackedMC.
+- Backup and restore your PackedMC data (instances, mods, settings) with a single click.
 
 
 ## Installation
 You can find premade installer files [here](https://github.com/shueppin/PackedMC/releases/tag/Installer).  
-PackedMC requires the standard (official) Minecraft Launcher to be able to play.
+The official Minecraft Launcher is only required if you choose to launch through it. Direct launching is also available from PackedMC.
 ### Windows
 Download the [Installer for Windows](https://github.com/shueppin/PackedMC/releases/download/Installer/PackedMC-Installer.cmd).  
 Execute the installer and follow the instructions. It will automatically install the newest Version of PackedMC.  
