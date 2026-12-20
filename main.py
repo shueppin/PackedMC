@@ -21,9 +21,11 @@ from utils.packedmc_version import determine_actual_packedmc_version
 # TODO: Add Forge support
 # TODO: Download and enable mod dependencies after showing a popup
 # TODO: Allow to repair the java runtime (by uninstalling it and downloading it again on next launch)
+# TODO: Add skin renderer
 
 
 logging.basicConfig(format="%(levelname)s %(name)s: %(message)s", level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -155,7 +157,7 @@ if requirement_problems:
     run_requirements_updater(", ".join(requirement_problems))
     exit(1)
 elif Requirement is not None:
-    print("All applicable requirements are satisfied.")
+    logger.info("All applicable requirements are satisfied.")
 
 
 '''
