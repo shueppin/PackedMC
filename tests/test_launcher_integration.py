@@ -6,8 +6,9 @@ import pytest
 from minecraft_api import minecraft_launcher_integration as launcher
 from minecraft_api.minecraft_launcher_integration import (
     DEFAULT_OTHER_JVM_ARGS, MINECRAFT_LAUNCHER_APP, MINECRAFT_LAUNCHER_PACKEDMC_PROFILE_ID,
-    get_last_played_minecraft_launcher_profile, load_options_file_from_packedmc, save_options_file_of_last_used_instance,
-    start_official_launcher, write_instance_data_to_profiles_file,
+    LauncherNotFoundError, ProfilesFileNotFoundError, get_last_played_minecraft_launcher_profile,
+    load_options_file_from_packedmc, save_options_file_of_last_used_instance, start_official_launcher,
+    write_instance_data_to_profiles_file,
 )
 from utils.data_file_helper import SingleInstanceData, AdvancedArgumentsData
 
@@ -34,10 +35,11 @@ def test_start_official_launcher_opens_the_store_app(subprocesses):
     assert call.command == rf'explorer.exe shell:AppsFolder\{MINECRAFT_LAUNCHER_APP}'
 
 
-def test_start_official_launcher_survives_a_missing_launcher(subprocesses, caplog):
+def test_start_official_launcher_raises_when_launcher_is_missing(subprocesses, caplog):
     subprocesses.run_exception = FileNotFoundError()
     with caplog.at_level(logging.ERROR):
-        start_official_launcher()
+        with pytest.raises(LauncherNotFoundError):
+            start_official_launcher()
     assert 'Could not find the Minecraft Launcher' in caplog.text
 
 
@@ -187,9 +189,10 @@ def now(monkeypatch):
     return freeze_datetime(monkeypatch, launcher, datetime(2026, 2, 3, 4, 5, 6))
 
 
-def test_without_launcher_profiles_file_nothing_is_created(caplog):
+def test_without_launcher_profiles_file_raises(caplog):
     with caplog.at_level(logging.ERROR):
-        write_instance_data_to_profiles_file('Survival', instance(type='Release', version='1.21.4'))
+        with pytest.raises(ProfilesFileNotFoundError):
+            write_instance_data_to_profiles_file('Survival', instance(type='Release', version='1.21.4'))
 
     assert not paths.MINECRAFT_LAUNCHER_PROFILES_PATH.exists()
     assert 'Could not find the Minecraft Launcher profiles file' in caplog.text

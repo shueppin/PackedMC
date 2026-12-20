@@ -19,6 +19,6 @@ def save_options_file_direct(last_played_instance_name: str, last_played_instanc
 
     try:
         shutil.copy2(minecraft_options_file_path, output_file_path)
-        logger.info(f'Stored previous options file from "{minecraft_options_file_path}" under "{output_file_path}"')
+        logger.info(f'Stored previous (direct launch) options file from "{minecraft_options_file_path}" under "{output_file_path}"')
     except FileNotFoundError:
         logger.warning(f'Options file not found at {minecraft_options_file_path}')

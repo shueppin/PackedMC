@@ -27,12 +27,21 @@ DEFAULT_MAX_HEAP_SIZE = 2
 DEFAULT_OTHER_JVM_ARGS = "-XX:+UseCompactObjectHeaders -XX:+AlwaysPreTouch -XX:+UseStringDeduplication -XX:+UseZGC"
 
 
+class ProfilesFileNotFoundError(Exception):
+    """Raised when the Minecraft Launcher profiles file is not found."""
+
+
+class LauncherNotFoundError(Exception):
+    """Raised when the Minecraft Launcher executable is not found."""
+
+
 def start_official_launcher():
     # Launch the official Launcher from the Microsoft Store
     try:
         subprocess.run(rf'explorer.exe shell:AppsFolder\{MINECRAFT_LAUNCHER_APP}', shell=True)
     except FileNotFoundError:
         logger.error("Could not find the Minecraft Launcher executable.")
+        raise LauncherNotFoundError("Could not find the Minecraft Launcher executable.")
 
 
 def save_options_file_of_last_used_instance(last_played_instance_name: str, last_played_instance_data: SingleInstanceData, default_instance_name: str):
@@ -53,7 +62,7 @@ def save_options_file_of_last_used_instance(last_played_instance_name: str, last
 
         try:
             shutil.copy2(minecraft_options_file_path, output_file_path)
-            logger.info(f'Stored previous options file from "{minecraft_options_file_path}" under "{output_file_path}"')
+            logger.info(f'Stored previous (official launcher) options file from "{minecraft_options_file_path}" under "{output_file_path}"')
         except FileNotFoundError:
             logger.warning(f'Options file not found at {minecraft_options_file_path}')
 
@@ -110,8 +119,8 @@ def load_options_file_from_packedmc(instance_name: str, actual_instance_data: Si
 def write_instance_data_to_profiles_file(instance_name: str, actual_instance_data: SingleInstanceData):
     # Modify the launcher profiles file
     if not os.path.exists(MINECRAFT_LAUNCHER_PROFILES_PATH):
-        logger.error("Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.")
-        return
+        logger.error(f'Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.')
+        raise ProfilesFileNotFoundError("Could not find the Minecraft Launcher profiles file. Probably has the Minecraft Launcher never been started.")
 
     with open(MINECRAFT_LAUNCHER_PROFILES_PATH, 'r') as f:
         profile_data = json.load(f)

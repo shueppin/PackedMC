@@ -18,7 +18,7 @@ from pyqt_utils.animation import AnimationScrollDirection
 from utils.mod_files_handler import ModUpdateTask, ModUpdateResult, move_mods_from_packedmc_to_minecraft
 from utils.data_file_helper import Data, AdvancedArgumentsData, SingleInstanceData, DEFAULT_INSTANCE_NAME
 from utils.file_paths import MINECRAFT_DIRECTORY, is_subdir_of_user_home, PACKEDMC_OPTIONS_FILES_DIRECTORY
-from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher
+from minecraft_api.minecraft_launcher_integration import save_options_file_of_last_used_instance, load_options_file_from_packedmc, write_instance_data_to_profiles_file, start_official_launcher, ProfilesFileNotFoundError, LauncherNotFoundError
 from minecraft_api.minecraft import ALL_RELEASE_VERSIONS, ALL_SNAPSHOT_VERSIONS, get_installed_versions
 from minecraft_api.mod import get_mod_icon_path, InvalidModBaseUrl, ModNotExisting
 from minecraft_api.auth import get_account, AuthError, AccountNotOwnMinecraft
@@ -272,8 +272,15 @@ class InstancePageClass:
             logger.warning(f'Could not download Fabric. Maybe you are offline?')
             QMessageBox.warning(self.parent, 'Could not install Fabric', f'Could not download Fabric. Maybe you are offline?')
             return
+        except ProfilesFileNotFoundError:
+            QMessageBox.warning(self.parent, 'Could not find profiles file', f'Could not find the Minecraft Launcher profiles file. \nProbably has the Minecraft Launcher never been started or is not even installed. \nConsider launching directly through PackedMC instead of the official launcher.')
+            return
 
-        start_official_launcher()
+        try:
+            start_official_launcher()
+        except LauncherNotFoundError:
+            QMessageBox.warning(self.parent, 'Could not find Minecraft Launcher', f'Could not find the Minecraft Launcher executable. \nProbably is the Minecraft Launcher not installed. \nConsider launching directly through PackedMC instead of the official launcher.')
+            return
 
         self._update_mods(instance_name, actual_instance_data, minecraft_directory, direct_launch=False)
 
